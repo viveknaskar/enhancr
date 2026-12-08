@@ -9,8 +9,17 @@ describe('useResize', () => {
     expect(result.current.originalDimensions).toBeNull();
   });
 
-  it('defaults to an enabled 70% × 70% resize on init', () => {
+  it('keeps the original size and stays off on init', () => {
     const { result } = renderHook(() => useResize());
+    act(() => result.current.init(1920, 1080));
+    expect(result.current.enabled).toBe(false);
+    expect(result.current.unit).toBe('px');
+    expect(result.current.width).toBe(1920);
+    expect(result.current.height).toBe(1080);
+  });
+
+  it('defaults to an enabled 70% × 70% resize on init when given a default percent', () => {
+    const { result } = renderHook(() => useResize(70));
     act(() => result.current.init(1920, 1080));
     expect(result.current.width).toBe(70);
     expect(result.current.height).toBe(70);
@@ -70,7 +79,7 @@ describe('useResize', () => {
   });
 
   it('getOutputDimensions applies the default 70% resize', () => {
-    const { result } = renderHook(() => useResize());
+    const { result } = renderHook(() => useResize(70));
     act(() => result.current.init(800, 600));
     // 70% of 800×600 → 560×420
     expect(result.current.getOutputDimensions(0)).toEqual({ w: 560, h: 420 });
@@ -134,6 +143,15 @@ describe('useResize', () => {
     expect(result.current.enabled).toBe(false);
     expect(result.current.width).toBe(800);
     expect(result.current.height).toBe(600);
+  });
+
+  it('reset returns to px so the original width is not read as a percentage', () => {
+    const { result } = renderHook(() => useResize());
+    act(() => result.current.init(800, 600));
+    act(() => result.current.handleUnitChange('%'));
+    act(() => result.current.reset());
+    act(() => result.current.setEnabled(true));
+    expect(result.current.getOutputDimensions(0)).toEqual({ w: 800, h: 600 });
   });
 
   it('restoreResize restores the full resize state', () => {

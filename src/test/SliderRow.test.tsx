@@ -1,3 +1,4 @@
+import { useState } from 'react';
 import { describe, it, expect, vi } from 'vitest';
 import { render, screen, fireEvent } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
@@ -51,5 +52,52 @@ describe('SliderRow', () => {
     const btn = screen.getByRole('button', { name: /reset brightness/i });
     await userEvent.click(btn);
     expect(onChange).toHaveBeenCalledWith(100);
+  });
+
+  describe('onEditStart', () => {
+    function setup() {
+      const onEditStart = vi.fn();
+      function Harness() {
+        const [value, setValue] = useState(100);
+        return <SliderRow label="Contrast" value={value} displayValue="" min={0} max={200} defaultValue={100} onChange={setValue} onEditStart={onEditStart} />;
+      }
+      render(<Harness />);
+      const input = screen.getByRole('slider', { name: 'Contrast' });
+      const set = (value: string) => fireEvent.change(input, { target: { value } });
+      return { onEditStart, input, set };
+    }
+
+    it('fires once for a whole drag', () => {
+      const { onEditStart, input, set } = setup();
+      fireEvent.pointerDown(input);
+      set('110'); set('120');
+      fireEvent.pointerUp(input);
+      expect(onEditStart).toHaveBeenCalledTimes(1);
+    });
+
+    it('does not fire when a press changes nothing', () => {
+      const { onEditStart, input } = setup();
+      fireEvent.pointerDown(input);
+      fireEvent.pointerUp(input);
+      expect(onEditStart).not.toHaveBeenCalled();
+    });
+
+    it('fires once per key press, however long the key is held', () => {
+      const { onEditStart, input, set } = setup();
+      fireEvent.keyDown(input, { key: 'ArrowRight' }); set('101');
+      fireEvent.keyDown(input, { key: 'ArrowRight', repeat: true }); set('102');
+      fireEvent.keyUp(input, { key: 'ArrowRight' });
+      expect(onEditStart).toHaveBeenCalledTimes(1);
+      fireEvent.keyDown(input, { key: 'ArrowRight' }); set('103');
+      expect(onEditStart).toHaveBeenCalledTimes(2);
+    });
+
+    it('fires for the per-slider reset', async () => {
+      const { onEditStart, set } = setup();
+      set('150');
+      onEditStart.mockClear();
+      fireEvent.click(screen.getByRole('button', { name: /reset contrast/i }));
+      expect(onEditStart).toHaveBeenCalledTimes(1);
+    });
   });
 });

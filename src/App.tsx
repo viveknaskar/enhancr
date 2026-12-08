@@ -1,8 +1,8 @@
 import React, { useState, useCallback, useRef, useEffect, useMemo } from 'react';
 import toast, { Toaster } from 'react-hot-toast';
 
-import { EditSnapshot, DEFAULT_CROP, FILTER_DEFAULTS, ResizeUnit } from './types';
-import { MAX_UPLOAD_BYTES } from './constants';
+import { AppMode, EditSnapshot, ResizeState, ResizeUnit } from './types';
+import { MAX_UPLOAD_BYTES, REDUCE_DEFAULT_PERCENT } from './constants';
 import { useHistory } from './hooks/useHistory';
 import { useFilters } from './hooks/useFilters';
 import { useTransform } from './hooks/useTransform';
@@ -17,16 +17,9 @@ import { ConvertMode } from './components/modes/ConvertMode';
 import { ReduceMode } from './components/modes/ReduceMode';
 import { SplitMode } from './components/modes/SplitMode';
 
-type AppMode = 'edit' | 'convert' | 'reduce' | 'split';
-
-const INITIAL_SNAPSHOT: EditSnapshot = {
-  filters: FILTER_DEFAULTS,
-  rotation: 0,
-  flipH: false,
-  flipV: false,
-  crop: DEFAULT_CROP,
-  resize: { enabled: false, width: 0, height: 0, unit: 'px', mode: 'fit', lockAspect: true },
-};
+function resizeSnapshot({ enabled, width, height, unit, mode, lockAspect }: ResizeState): ResizeState {
+  return { enabled, width, height, unit, mode, lockAspect };
+}
 
 function App() {
   const [selectedImage, setSelectedImage] = useState<string | null>(null);
@@ -47,10 +40,13 @@ function App() {
 
   const filters = useFilters();
   const transform = useTransform();
-  const resize = useResize();
-  const exportSettings = useExport(imageType);
+  const editResize = useResize();
+  const reduceResize = useResize(REDUCE_DEFAULT_PERCENT);
+  // Reduce has its own resize; every other mode exports with the one set in Edit.
+  const resize = mode === 'reduce' ? reduceResize : editResize;
+  const exportSettings = useExport(imageType, mode);
   const cropTool = useCrop();
-  const history = useHistory<EditSnapshot>(INITIAL_SNAPSHOT);
+  const history = useHistory<EditSnapshot>();
 
   // ── Undo / Redo ────────────────────────────────────────────────────────────
 
@@ -59,39 +55,36 @@ function App() {
     rotation: transform.rotation,
     flipH: transform.flipH,
     flipV: transform.flipV,
-    crop: { ...cropTool.crop },
-    resize: {
-      enabled: resize.enabled,
-      width: resize.width,
-      height: resize.height,
-      unit: resize.unit,
-      mode: resize.mode,
-      lockAspect: resize.lockAspect,
-    },
-  }), [cropTool.crop, filters.filters, resize.enabled, resize.height, resize.lockAspect, resize.mode, resize.unit, resize.width, transform.flipH, transform.flipV, transform.rotation]);
+    // A crop selection only counts once it is applied.
+    crop: cropTool.cropMode ? cropTool.getCropBeforeEdit() : cropTool.crop,
+    resize: resizeSnapshot(editResize),
+    reduceResize: resizeSnapshot(reduceResize),
+  }), [cropTool, editResize, filters.filters, reduceResize, transform.flipH, transform.flipV, transform.rotation]);
 
   const applySnapshot = useCallback((snap: EditSnapshot) => {
     filters.restoreFilters(snap.filters);
     transform.restoreTransform(snap.rotation, snap.flipH, snap.flipV);
     cropTool.restoreCrop(snap.crop);
-    resize.restoreResize(snap.resize);
-  }, [cropTool, filters, resize, transform]);
+    editResize.restoreResize(snap.resize);
+    reduceResize.restoreResize(snap.reduceResize);
+  }, [cropTool, editResize, filters, reduceResize, transform]);
 
   const handleUndo = useCallback(() => {
-    const snap = history.undo();
+    const snap = history.undo(captureSnapshot());
     if (snap) applySnapshot(snap);
-  }, [history, applySnapshot]);
+  }, [history, applySnapshot, captureSnapshot]);
 
   const handleRedo = useCallback(() => {
-    const snap = history.redo();
+    const snap = history.redo(captureSnapshot());
     if (snap) applySnapshot(snap);
-  }, [history, applySnapshot]);
+  }, [history, applySnapshot, captureSnapshot]);
 
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
       if (!(e.ctrlKey || e.metaKey)) return;
-      if (e.key === 'z' && !e.shiftKey) { e.preventDefault(); handleUndo(); }
-      if ((e.key === 'z' && e.shiftKey) || e.key === 'y') { e.preventDefault(); handleRedo(); }
+      const key = e.key.toLowerCase(); // Shift makes it 'Z' on some platforms
+      if (key === 'z' && !e.shiftKey) { e.preventDefault(); handleUndo(); }
+      if ((key === 'z' && e.shiftKey) || key === 'y') { e.preventDefault(); handleRedo(); }
     };
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
@@ -102,9 +95,7 @@ function App() {
   [history, captureSnapshot]);
 
   const applyCropWithHistory = useCallback(() => {
-    const snap = captureSnapshot();
-    snap.crop = cropTool.getCropBeforeEdit();
-    history.push(snap);
+    history.push(captureSnapshot());
     cropTool.applyCrop();
   }, [captureSnapshot, cropTool, history]);
 
@@ -112,9 +103,9 @@ function App() {
     history.push(captureSnapshot());
     filters.reset();
     transform.reset();
-    resize.reset();
+    editResize.reset();
     cropTool.resetCrop();
-  }, [filters, transform, resize, cropTool, history, captureSnapshot]);
+  }, [filters, transform, editResize, cropTool, history, captureSnapshot]);
 
   // ── Derived values ─────────────────────────────────────────────────────────
 
@@ -145,14 +136,17 @@ function App() {
     transform.reset();
     filters.reset();
     cropTool.resetCrop();
-    history.push(INITIAL_SNAPSHOT);
+    history.clear();
 
     const reader = new FileReader();
     reader.onloadend = () => {
       const src = reader.result as string;
       setSelectedImage(src);
       const img = new Image();
-      img.onload = () => resize.init(img.width, img.height);
+      img.onload = () => {
+        editResize.init(img.width, img.height);
+        reduceResize.init(img.width, img.height);
+      };
       img.onerror = () => {
         setSelectedImage(null);
         toast.error('Failed to load image. The file may be corrupted or unsupported.');
@@ -161,7 +155,7 @@ function App() {
     };
     reader.onerror = () => toast.error('Failed to read the file. Please try again.');
     reader.readAsDataURL(file);
-  }, [cropTool, exportSettings, filters, history, resize, transform]);
+  }, [cropTool, editResize, exportSettings, filters, history, reduceResize, transform]);
 
   const handleImageUpload = useCallback((e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
@@ -326,18 +320,6 @@ function App() {
     }
   }, [selectedImage, renderProcessedCanvas, exportSettings, filters.filters.quality, splitDirection, splitColumns, splitRows]);
 
-  // ── Mode switching ─────────────────────────────────────────────────────────
-
-  const handleModeChange = useCallback((next: AppMode) => {
-    setMode(next);
-    if (next === 'convert' && exportSettings.format === 'auto') exportSettings.setFormat('jpg');
-    if (next === 'reduce') {
-      if (!resize.enabled) resize.setEnabled(true);
-      if (exportSettings.format === 'auto') exportSettings.setFormat('jpg');
-    }
-    if (next === 'split' && exportSettings.format === 'auto') exportSettings.setFormat('png');
-  }, [exportSettings, resize]);
-
   // ── Shared export props ────────────────────────────────────────────────────
 
   const sharedExportSettings = {
@@ -352,6 +334,7 @@ function App() {
     onBgColorChange: exportSettings.setBgColor,
     onFileNameChange: exportSettings.setFileName,
     onQualityChange: (v: number) => filters.setFilter('quality', v),
+    onQualityEditStart: () => history.push(captureSnapshot()),
   };
 
   const headerSubtitle: Record<AppMode, string> = {
@@ -385,7 +368,7 @@ function App() {
           </div>
           <h1 className="sr-only">Enhancr</h1>
           <p className="text-slate-400 text-sm">{headerSubtitle[mode]}</p>
-          <ModeTabBar mode={mode} onChange={handleModeChange} />
+          <ModeTabBar mode={mode} onChange={setMode} />
         </header>
 
         <ImageUploadZone
@@ -454,7 +437,7 @@ function App() {
             filters={{
               values: filters.filters,
               onChange: filters.setFilter,
-              onDragStart: () => history.push(captureSnapshot()),
+              onEditStart: () => history.push(captureSnapshot()),
             }}
             exportSettings={{ ...sharedExportSettings }}
             withHistory={withHistory}

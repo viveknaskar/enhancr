@@ -12,6 +12,7 @@ interface Props {
   showQuality: boolean;
   quality: number;
   onQualityChange: (v: number) => void;
+  onQualityEditStart: () => void;
   fileName: string;
   fileNamePlaceholder?: string;
   onFileNameChange: (name: string) => void;
@@ -21,7 +22,7 @@ interface Props {
 export function ExportFields({
   formats, format, onFormatChange,
   showBgColor, bgColor, bgColorId, onBgColorChange,
-  showQuality, quality, onQualityChange,
+  showQuality, quality, onQualityChange, onQualityEditStart,
   fileName, fileNamePlaceholder = 'image', onFileNameChange,
   extension,
 }: Props) {
@@ -71,6 +72,7 @@ export function ExportFields({
           max={100}
           defaultValue={FILTER_DEFAULTS.quality}
           onChange={onQualityChange}
+          onEditStart={onQualityEditStart}
         />
       )}
 

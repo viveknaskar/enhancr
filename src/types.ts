@@ -1,3 +1,4 @@
+export type AppMode = 'edit' | 'convert' | 'reduce' | 'split';
 export type ResizeMode = 'fit' | 'stretch' | 'crop';
 export type ResizeUnit = 'px' | '%';
 export type ExportFormat = 'auto' | 'jpg' | 'png' | 'webp';
@@ -58,6 +59,8 @@ export interface EditSnapshot {
   flipV: boolean;
   crop: CropRect;
   resize: ResizeState;
+  /** Reduce mode has its own resize settings. */
+  reduceResize: ResizeState;
 }
 
 /** The 8 resize handles plus 'move' for the crop-box body drag. */

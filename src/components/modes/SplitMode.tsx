@@ -17,6 +17,7 @@ interface ExportProps {
   onBgColorChange: (color: string) => void;
   onFileNameChange: (name: string) => void;
   onQualityChange: (v: number) => void;
+  onQualityEditStart: () => void;
 }
 
 interface Props {
@@ -127,6 +128,7 @@ export function SplitMode({
             showQuality={exportSettings.showQuality}
             quality={exportSettings.quality}
             onQualityChange={exportSettings.onQualityChange}
+            onQualityEditStart={exportSettings.onQualityEditStart}
             fileName={exportSettings.fileName}
             fileNamePlaceholder="split-image"
             onFileNameChange={exportSettings.onFileNameChange}

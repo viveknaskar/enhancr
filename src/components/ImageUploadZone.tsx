@@ -61,11 +61,11 @@ export function ImageUploadZone({
         onDrop={onDrop}
         onDragOver={onDragOver}
         onDragLeave={onDragLeave}
-        onClick={() => { if (!cropMode) fileInputRef.current?.click(); }}
+        onClick={() => { if (!selectedImage) fileInputRef.current?.click(); }}
         className={`relative h-56 sm:h-72 md:h-80 rounded-xl border-2 border-dashed flex items-center justify-center transition-colors duration-200 overflow-hidden ${
           cropMode
             ? 'border-violet-500 cursor-default'
-            : `cursor-pointer ${isDragging ? 'border-violet-500 bg-violet-500/10' : 'border-white/10 bg-black/20 hover:border-violet-500/50 hover:bg-violet-500/5'}`
+            : `${selectedImage ? '' : 'cursor-pointer'} ${isDragging ? 'border-violet-500 bg-violet-500/10' : `border-white/10 bg-black/20 ${selectedImage ? '' : 'hover:border-violet-500/50 hover:bg-violet-500/5'}`}`
         }`}
       >
         {selectedImage ? (
@@ -84,6 +84,9 @@ export function ImageUploadZone({
                 onPointerDown={() => setShowOriginal(true)}
                 onPointerUp={() => setShowOriginal(false)}
                 onPointerLeave={() => setShowOriginal(false)}
+                onKeyDown={(e) => { if (e.key === ' ' || e.key === 'Enter') setShowOriginal(true); }}
+                onKeyUp={() => setShowOriginal(false)}
+                onBlur={() => setShowOriginal(false)}
                 className="absolute bottom-2 right-2 px-2.5 py-1 rounded-lg text-xs font-medium bg-black/60 text-slate-300 border border-white/10 hover:bg-black/80 select-none"
                 aria-label={showOriginal ? 'Showing original' : 'Hold to compare original'}
               >

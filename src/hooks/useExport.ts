@@ -1,8 +1,19 @@
 import { useState, useCallback } from 'react';
-import { ExportFormat, TRANSPARENT_MIME_TYPES } from '../types';
+import { AppMode, ExportFormat, TRANSPARENT_MIME_TYPES } from '../types';
 
-export function useExport(imageType: string) {
-  const [format, setFormat] = useState<ExportFormat>('auto');
+const DEFAULT_FORMATS: Record<AppMode, ExportFormat> = {
+  edit: 'auto',
+  convert: 'jpg',
+  reduce: 'jpg',
+  split: 'png',
+};
+
+/** Each mode remembers its own format, so a choice in one never changes another's export. */
+export function useExport(imageType: string, mode: AppMode) {
+  const [formats, setFormats] = useState(DEFAULT_FORMATS);
+  const format = formats[mode];
+  const setFormat = useCallback((next: ExportFormat) =>
+    setFormats((prev) => ({ ...prev, [mode]: next })), [mode]);
   const [bgColor, setBgColor] = useState('#ffffff');
   const [fileName, setFileName] = useState('enhanced-image');
 

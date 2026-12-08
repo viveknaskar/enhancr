@@ -1,6 +1,9 @@
 /** Minimum crop dimension as a fraction of the image (prevents collapsing to zero). */
 export const CROP_MIN_SIZE = 0.02;
 
+/** Resize percentage Reduce mode starts with. */
+export const REDUCE_DEFAULT_PERCENT = 70;
+
 /** Maximum upload file size in bytes. */
 export const MAX_UPLOAD_BYTES = 25 * 1024 * 1024;
 

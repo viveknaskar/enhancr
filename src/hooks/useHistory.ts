@@ -2,45 +2,49 @@ import { useRef, useState, useCallback } from 'react';
 
 interface HistoryState<T> {
   past: T[];
-  current: T;
   future: T[];
 }
 
-export function useHistory<T>(initial: T) {
-  const state = useRef<HistoryState<T>>({ past: [], current: initial, future: [] });
+/**
+ * Undo/redo stack. The live state belongs to the caller, so `undo` and `redo`
+ * take it as an argument and store it for the opposite direction.
+ */
+export function useHistory<T>() {
+  const state = useRef<HistoryState<T>>({ past: [], future: [] });
   const [, rerender] = useState(0);
 
-  const push = useCallback((next: T) => {
-    const s = state.current;
-    state.current = { past: [...s.past, s.current], current: next, future: [] };
+  const update = useCallback((next: HistoryState<T>) => {
+    state.current = next;
     rerender((n) => n + 1);
   }, []);
 
-  const undo = useCallback((): T | null => {
-    const s = state.current;
-    if (s.past.length === 0) return null;
-    const target = s.past[s.past.length - 1];
-    state.current = { past: s.past.slice(0, -1), current: target, future: [s.current, ...s.future] };
-    rerender((n) => n + 1);
-    return target;
-  }, []);
+  /** Record the state as it is just before an edit. */
+  const push = useCallback((beforeEdit: T) => {
+    update({ past: [...state.current.past, beforeEdit], future: [] });
+  }, [update]);
 
-  const redo = useCallback((): T | null => {
-    const s = state.current;
-    if (s.future.length === 0) return null;
-    const target = s.future[0];
-    state.current = { past: [...s.past, s.current], current: target, future: s.future.slice(1) };
-    rerender((n) => n + 1);
-    return target;
-  }, []);
+  const undo = useCallback((live: T): T | null => {
+    const { past, future } = state.current;
+    if (past.length === 0) return null;
+    update({ past: past.slice(0, -1), future: [live, ...future] });
+    return past[past.length - 1];
+  }, [update]);
 
-  const { current, past, future } = state.current;
+  const redo = useCallback((live: T): T | null => {
+    const { past, future } = state.current;
+    if (future.length === 0) return null;
+    update({ past: [...past, live], future: future.slice(1) });
+    return future[0];
+  }, [update]);
+
+  const clear = useCallback(() => update({ past: [], future: [] }), [update]);
+
   return {
-    current,
     push,
     undo,
     redo,
-    canUndo: past.length > 0,
-    canRedo: future.length > 0,
+    clear,
+    canUndo: state.current.past.length > 0,
+    canRedo: state.current.future.length > 0,
   };
 }

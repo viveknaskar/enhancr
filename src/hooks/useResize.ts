@@ -1,29 +1,31 @@
 import { useState, useCallback } from 'react';
 import { ResizeMode, ResizeState, ResizeUnit } from '../types';
 
-export function useResize() {
-  const [enabled, setEnabled] = useState(false);
-  const [width, setWidth] = useState(0);
-  const [height, setHeight] = useState(0);
-  const [unit, setUnit] = useState<ResizeUnit>('px');
+/**
+ * Without `defaultPercent`, resize starts off at the image's original size.
+ * With it, resize starts on at that percentage (used by Reduce mode).
+ */
+export function useResize(defaultPercent?: number) {
+  const [enabled, setEnabled] = useState(defaultPercent !== undefined);
+  const [width, setWidth] = useState(defaultPercent ?? 0);
+  const [height, setHeight] = useState(defaultPercent ?? 0);
+  const [unit, setUnit] = useState<ResizeUnit>(defaultPercent !== undefined ? '%' : 'px');
   const [mode, setMode] = useState<ResizeMode>('fit');
   const [lockAspect, setLockAspect] = useState(true);
   const [originalDimensions, setOriginalDimensions] = useState<{ w: number; h: number } | null>(null);
 
-  /**
-   * Call when a new image is loaded to set baseline dimensions.
-   * Defaults to a 70% × 70% resize so a dropped image is reduced out of the box.
-   */
+  /** Call when a new image is loaded to set baseline dimensions. */
   const init = useCallback((w: number, h: number) => {
     setOriginalDimensions({ w, h });
-    setUnit('%');
-    setWidth(70);
-    setHeight(70);
-    setEnabled(true);
-  }, []);
+    setUnit(defaultPercent !== undefined ? '%' : 'px');
+    setWidth(defaultPercent ?? w);
+    setHeight(defaultPercent ?? h);
+    setEnabled(defaultPercent !== undefined);
+  }, [defaultPercent]);
 
   const reset = useCallback(() => {
     setEnabled(false);
+    setUnit('px');
     if (originalDimensions) {
       setWidth(originalDimensions.w);
       setHeight(originalDimensions.h);

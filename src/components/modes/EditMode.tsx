@@ -48,7 +48,7 @@ interface ResizeProps {
 interface FiltersProps {
   values: FilterState;
   onChange: (key: keyof FilterState, v: number) => void;
-  onDragStart: () => void;
+  onEditStart: () => void;
 }
 
 interface ExportProps {
@@ -63,6 +63,7 @@ interface ExportProps {
   onBgColorChange: (color: string) => void;
   onFileNameChange: (name: string) => void;
   onQualityChange: (v: number) => void;
+  onQualityEditStart: () => void;
 }
 
 interface Props {
@@ -199,11 +200,11 @@ export function EditMode({
         <div className={`bg-white/5 backdrop-blur-sm border border-white/10 rounded-2xl p-5 md:block ${mobileTab === 'color' ? 'block' : 'hidden'}`}>
           <SectionHeader icon={<Sparkles className="w-3.5 h-3.5" />} label="Color Adjustments" />
           <div className="space-y-5">
-            <SliderRow label="Brightness" value={filters.values.brightness} displayValue={`${filters.values.brightness}%`} min={0} max={200} defaultValue={FILTER_DEFAULTS.brightness} onChange={(v) => filters.onChange('brightness', v)} onDragStart={filters.onDragStart} />
-            <SliderRow label="Contrast"   value={filters.values.contrast}   displayValue={`${filters.values.contrast}%`}   min={0} max={200} defaultValue={FILTER_DEFAULTS.contrast}   onChange={(v) => filters.onChange('contrast', v)}   onDragStart={filters.onDragStart} />
-            <SliderRow label="Saturation" value={filters.values.saturation} displayValue={`${filters.values.saturation}%`} min={0} max={200} defaultValue={FILTER_DEFAULTS.saturation} onChange={(v) => filters.onChange('saturation', v)} onDragStart={filters.onDragStart} />
-            <SliderRow label="Sepia"      value={filters.values.sepia}      displayValue={`${filters.values.sepia}%`}      min={0} max={100} defaultValue={FILTER_DEFAULTS.sepia}      onChange={(v) => filters.onChange('sepia', v)}      onDragStart={filters.onDragStart} />
-            <SliderRow label="Grayscale"  value={filters.values.grayscale}  displayValue={`${filters.values.grayscale}%`}  min={0} max={100} defaultValue={FILTER_DEFAULTS.grayscale}  onChange={(v) => filters.onChange('grayscale', v)}  onDragStart={filters.onDragStart} />
+            <SliderRow label="Brightness" value={filters.values.brightness} displayValue={`${filters.values.brightness}%`} min={0} max={200} defaultValue={FILTER_DEFAULTS.brightness} onChange={(v) => filters.onChange('brightness', v)} onEditStart={filters.onEditStart} />
+            <SliderRow label="Contrast"   value={filters.values.contrast}   displayValue={`${filters.values.contrast}%`}   min={0} max={200} defaultValue={FILTER_DEFAULTS.contrast}   onChange={(v) => filters.onChange('contrast', v)}   onEditStart={filters.onEditStart} />
+            <SliderRow label="Saturation" value={filters.values.saturation} displayValue={`${filters.values.saturation}%`} min={0} max={200} defaultValue={FILTER_DEFAULTS.saturation} onChange={(v) => filters.onChange('saturation', v)} onEditStart={filters.onEditStart} />
+            <SliderRow label="Sepia"      value={filters.values.sepia}      displayValue={`${filters.values.sepia}%`}      min={0} max={100} defaultValue={FILTER_DEFAULTS.sepia}      onChange={(v) => filters.onChange('sepia', v)}      onEditStart={filters.onEditStart} />
+            <SliderRow label="Grayscale"  value={filters.values.grayscale}  displayValue={`${filters.values.grayscale}%`}  min={0} max={100} defaultValue={FILTER_DEFAULTS.grayscale}  onChange={(v) => filters.onChange('grayscale', v)}  onEditStart={filters.onEditStart} />
           </div>
         </div>
 
@@ -214,9 +215,9 @@ export function EditMode({
           <div className="bg-white/5 backdrop-blur-sm border border-white/10 rounded-2xl p-5">
             <SectionHeader icon={<ZoomIn className="w-3.5 h-3.5" />} label="Enhancement" />
             <div className="space-y-5">
-              <SliderRow label="Sharpen"         value={filters.values.sharpen} displayValue={filters.values.sharpen.toFixed(2)} min={0} max={1}   step={0.01} defaultValue={FILTER_DEFAULTS.sharpen} onChange={(v) => filters.onChange('sharpen', v)} onDragStart={filters.onDragStart} />
-              <SliderRow label="Noise Reduction" value={filters.values.denoise} displayValue={`${filters.values.denoise}%`}     min={0} max={100}            defaultValue={FILTER_DEFAULTS.denoise} onChange={(v) => filters.onChange('denoise', v)} onDragStart={filters.onDragStart} />
-              <SliderRow label="Blur"            value={filters.values.blur}   displayValue={`${filters.values.blur}px`}       min={0} max={10}  step={0.1}  defaultValue={FILTER_DEFAULTS.blur}    onChange={(v) => filters.onChange('blur', v)}   onDragStart={filters.onDragStart} />
+              <SliderRow label="Sharpen"         value={filters.values.sharpen} displayValue={filters.values.sharpen.toFixed(2)} min={0} max={1}   step={0.01} defaultValue={FILTER_DEFAULTS.sharpen} onChange={(v) => filters.onChange('sharpen', v)} onEditStart={filters.onEditStart} />
+              <SliderRow label="Noise Reduction" value={filters.values.denoise} displayValue={`${filters.values.denoise}%`}     min={0} max={100}            defaultValue={FILTER_DEFAULTS.denoise} onChange={(v) => filters.onChange('denoise', v)} onEditStart={filters.onEditStart} />
+              <SliderRow label="Blur"            value={filters.values.blur}   displayValue={`${filters.values.blur}px`}       min={0} max={10}  step={0.1}  defaultValue={FILTER_DEFAULTS.blur}    onChange={(v) => filters.onChange('blur', v)}   onEditStart={filters.onEditStart} />
             </div>
           </div>
 
@@ -234,6 +235,7 @@ export function EditMode({
               showQuality={exportSettings.showQuality}
               quality={exportSettings.quality}
               onQualityChange={exportSettings.onQualityChange}
+              onQualityEditStart={exportSettings.onQualityEditStart}
               fileName={exportSettings.fileName}
               fileNamePlaceholder="enhanced-image"
               onFileNameChange={exportSettings.onFileNameChange}

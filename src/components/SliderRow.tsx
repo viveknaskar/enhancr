@@ -1,3 +1,5 @@
+import { useRef } from 'react';
+
 interface SliderRowProps {
   label: string;
   value: number;
@@ -7,11 +9,23 @@ interface SliderRowProps {
   step?: number;
   defaultValue?: number;
   onChange: (v: number) => void;
-  onDragStart?: () => void;
+  /** Called before the first change of each drag, key press, or reset. */
+  onEditStart?: () => void;
 }
 
-export function SliderRow({ label, value, displayValue, min, max, step, defaultValue, onChange, onDragStart }: SliderRowProps) {
+export function SliderRow({ label, value, displayValue, min, max, step, defaultValue, onChange, onEditStart }: SliderRowProps) {
   const isModified = defaultValue !== undefined && value !== defaultValue;
+
+  // One drag or held key is one edit, however many changes it makes.
+  const gesture = useRef<'idle' | 'started' | 'recorded'>('idle');
+  const startGesture = () => { gesture.current = 'started'; };
+  const endGesture = () => { gesture.current = 'idle'; };
+
+  const handleChange = (v: number) => {
+    if (gesture.current !== 'recorded') onEditStart?.();
+    if (gesture.current === 'started') gesture.current = 'recorded';
+    onChange(v);
+  };
 
   return (
     <div className="space-y-2 group">
@@ -20,7 +34,7 @@ export function SliderRow({ label, value, displayValue, min, max, step, defaultV
         <div className="flex items-center gap-1.5">
           {defaultValue !== undefined && (
             <button
-              onClick={() => onChange(defaultValue)}
+              onClick={() => { endGesture(); handleChange(defaultValue); }}
               title="Reset to default"
               aria-label={`Reset ${label} to default`}
               className={`text-base leading-none text-slate-400 hover:text-violet-400 transition-opacity duration-150 opacity-0 ${
@@ -42,8 +56,12 @@ export function SliderRow({ label, value, displayValue, min, max, step, defaultV
         step={step ?? 1}
         value={value}
         aria-label={label}
-        onPointerDown={onDragStart}
-        onChange={(e) => onChange(Number(e.target.value))}
+        onPointerDown={startGesture}
+        onPointerUp={endGesture}
+        onKeyDown={(e) => { if (!e.repeat) startGesture(); }}
+        onKeyUp={endGesture}
+        onBlur={endGesture}
+        onChange={(e) => handleChange(Number(e.target.value))}
       />
     </div>
   );

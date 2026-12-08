@@ -15,6 +15,7 @@ interface ExportProps {
   onBgColorChange: (color: string) => void;
   onFileNameChange: (name: string) => void;
   onQualityChange: (v: number) => void;
+  onQualityEditStart: () => void;
 }
 
 interface Props {
@@ -58,6 +59,7 @@ export function ConvertMode({ selectedImage, sourceFormatLabel, outputFormatLabe
           showQuality={exportSettings.showQuality}
           quality={exportSettings.quality}
           onQualityChange={exportSettings.onQualityChange}
+          onQualityEditStart={exportSettings.onQualityEditStart}
           fileName={exportSettings.fileName}
           fileNamePlaceholder="converted-image"
           onFileNameChange={exportSettings.onFileNameChange}
