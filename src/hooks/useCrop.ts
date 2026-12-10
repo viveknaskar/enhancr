@@ -2,10 +2,13 @@ import { useState, useRef, useCallback } from 'react';
 import type { PointerEvent } from 'react';
 import { CropRect, CropHandle, DEFAULT_CROP } from '../types';
 import { CROP_MIN_SIZE } from '../constants';
+import { Orientation, cropFromView, cropToView } from '../lib/cropOrientation';
 
 export interface ImageBounds { x: number; y: number; w: number; h: number; }
 
 interface DragState { mx: number; my: number; crop: CropRect; }
+
+const UPRIGHT: Orientation = { rotation: 0, flipH: false, flipV: false };
 
 export function useCrop() {
   const [cropMode, setCropMode] = useState(false);
@@ -64,13 +67,14 @@ export function useCrop() {
     setIsDragging(true);
   }, []);
 
-  const onPointerMove = useCallback((e: PointerEvent, imageBounds: ImageBounds) => {
+  const onPointerMove = useCallback((e: PointerEvent, imageBounds: ImageBounds, orientation = UPRIGHT) => {
     if (!dragging.current || !dragStart.current || imageBounds.w === 0 || imageBounds.h === 0) return;
 
     const fdx = (e.clientX - dragStart.current.mx) / imageBounds.w;
     const fdy = (e.clientY - dragStart.current.my) / imageBounds.h;
 
-    const s = dragStart.current.crop;
+    // Drag in the space the person sees, then store the matching source region.
+    const s = cropToView(dragStart.current.crop, orientation);
     let x = s.x, y = s.y, w = s.w, h = s.h;
 
     switch (dragging.current) {
@@ -95,7 +99,7 @@ export function useCrop() {
     w = Math.min(w, 1 - x);
     h = Math.min(h, 1 - y);
 
-    setCrop({ x, y, w, h });
+    setCrop(cropFromView({ x, y, w, h }, orientation));
   }, [setCrop]);
 
   const onPointerUp = useCallback(() => {

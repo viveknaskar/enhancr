@@ -5,9 +5,10 @@ import { ImageBounds } from '../hooks/useCrop';
 import { CROP_SHADOW_SPREAD, CROP_OVERLAY_OPACITY, CROP_GRID_OPACITY } from '../constants';
 
 interface CropOverlayProps {
+  /** Selection and size as displayed, after any flip or rotation. */
   crop: CropRect;
-  naturalWidth: number;
-  naturalHeight: number;
+  viewWidth: number;
+  viewHeight: number;
   onHandlePointerDown: (handle: CropHandle, e: PointerEvent) => void;
   onPointerMove: (e: PointerEvent, bounds: ImageBounds) => void;
   onPointerUp: () => void;
@@ -44,7 +45,7 @@ function getImageBounds(container: HTMLDivElement, natW: number, natH: number): 
 }
 
 export function CropOverlay({
-  crop, naturalWidth, naturalHeight,
+  crop, viewWidth, viewHeight,
   onHandlePointerDown, onPointerMove, onPointerUp, isDragging,
 }: CropOverlayProps) {
   const containerRef = useRef<HTMLDivElement>(null);
@@ -53,12 +54,12 @@ export function CropOverlay({
   useLayoutEffect(() => {
     const el = containerRef.current;
     if (!el) return;
-    const update = () => setBounds(getImageBounds(el, naturalWidth, naturalHeight));
+    const update = () => setBounds(getImageBounds(el, viewWidth, viewHeight));
     update();
     const ro = new ResizeObserver(update);
     ro.observe(el);
     return () => ro.disconnect();
-  }, [naturalWidth, naturalHeight]);
+  }, [viewWidth, viewHeight]);
 
   const handlePointerMove = useCallback((e: PointerEvent<HTMLDivElement>) => {
     onPointerMove(e, bounds);
@@ -107,27 +108,26 @@ export function CropOverlay({
         {HANDLES.map((handle) => (
           <div
             key={handle}
+            data-testid={`crop-handle-${handle}`}
+            className="flex items-center justify-center w-7 h-7 coarse:w-11 coarse:h-11"
             onPointerDown={(e) => { e.stopPropagation(); onHandlePointerDown(handle, e); }}
             style={{
               position: 'absolute',
               left: HANDLE_POS[handle].left,
               top: HANDLE_POS[handle].top,
               transform: 'translate(-50%, -50%)',
-              width: 20,
-              height: 20,
-              background: 'white',
-              border: '2px solid #7c3aed',
-              borderRadius: 2,
               cursor: HANDLE_CURSOR[handle],
             }}
-          />
+          >
+            <div style={{ width: 20, height: 20, background: 'white', border: '2px solid #7c3aed', borderRadius: 2 }} />
+          </div>
         ))}
       </div>
 
       {/* Dimension label */}
       {(() => {
-        const w = Math.round(crop.w * naturalWidth);
-        const h = Math.round(crop.h * naturalHeight);
+        const w = Math.round(crop.w * viewWidth);
+        const h = Math.round(crop.h * viewHeight);
         return (
           <>
             <div

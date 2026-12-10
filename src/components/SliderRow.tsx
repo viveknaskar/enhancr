@@ -17,6 +17,7 @@ export function SliderRow({ label, value, displayValue, min, max, step, defaultV
   const isModified = defaultValue !== undefined && value !== defaultValue;
 
   // One drag or held key is one edit, however many changes it makes.
+  const inputRef = useRef<HTMLInputElement>(null);
   const gesture = useRef<'idle' | 'started' | 'recorded'>('idle');
   const startGesture = () => { gesture.current = 'started'; };
   const endGesture = () => { gesture.current = 'idle'; };
@@ -28,17 +29,21 @@ export function SliderRow({ label, value, displayValue, min, max, step, defaultV
   };
 
   return (
-    <div className="space-y-2 group">
-      <div className="flex items-center justify-between">
+    <div>
+      <div className="flex items-center justify-between coarse:min-h-[44px]">
         <span className="text-sm text-slate-300">{label}</span>
         <div className="flex items-center gap-1.5">
           {defaultValue !== undefined && (
             <button
-              onClick={() => { endGesture(); handleChange(defaultValue); }}
+              onClick={() => {
+                endGesture();
+                handleChange(defaultValue);
+                inputRef.current?.focus(); // This button is about to disappear
+              }}
               title="Reset to default"
               aria-label={`Reset ${label} to default`}
-              className={`text-base leading-none text-slate-400 hover:text-violet-400 transition-opacity duration-150 opacity-0 ${
-                isModified ? 'group-hover:opacity-100' : 'pointer-events-none'
+              className={`relative z-10 w-7 h-7 -my-1 coarse:w-11 coarse:h-11 coarse:my-0 text-base leading-none text-slate-400 hover:text-violet-400 ${
+                isModified ? '' : 'invisible'
               }`}
             >
               ↺
@@ -50,6 +55,7 @@ export function SliderRow({ label, value, displayValue, min, max, step, defaultV
         </div>
       </div>
       <input
+        ref={inputRef}
         type="range"
         min={min}
         max={max}

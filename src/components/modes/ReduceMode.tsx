@@ -2,6 +2,7 @@ import React from 'react';
 import { Maximize2 } from 'lucide-react';
 import { ExportFormat, ResizeMode, ResizeUnit } from '../../types';
 import { SectionHeader } from '../SectionHeader';
+import { Switch } from '../Switch';
 import { ResizeControls } from '../ResizeControls';
 import { ExportFields } from '../ExportFields';
 
@@ -64,17 +65,17 @@ export function ReduceMode({
 
         <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 mb-4">
           <div className="rounded-xl border border-white/10 bg-black/20 px-4 py-3">
-            <p className="text-xs uppercase tracking-widest text-slate-500">Source</p>
+            <p className="text-xs uppercase tracking-widest text-slate-400">Source</p>
             <p className="text-sm font-semibold text-slate-200">{selectedImage ? sourceFormatLabel : 'No file selected'}</p>
           </div>
           <div className="rounded-xl border border-white/10 bg-black/20 px-4 py-3">
-            <p className="text-xs uppercase tracking-widest text-slate-500">Original Size</p>
+            <p className="text-xs uppercase tracking-widest text-slate-400">Original Size</p>
             <p className="text-sm font-semibold text-slate-200">
               {originalDimensions ? `${originalDimensions.w} × ${originalDimensions.h}` : 'Unknown'}
             </p>
           </div>
           <div className="rounded-xl border border-white/10 bg-black/20 px-4 py-3">
-            <p className="text-xs uppercase tracking-widest text-slate-500">Output</p>
+            <p className="text-xs uppercase tracking-widest text-slate-400">Output</p>
             <p className="text-sm font-semibold text-slate-200">
               {outDims ? `${outDims.w} × ${outDims.h} ${outputFormatLabel}` : outputFormatLabel}
             </p>
@@ -85,14 +86,7 @@ export function ReduceMode({
           <div>
             <div className="flex items-center gap-2 mb-3">
               <span className="text-sm text-slate-300">Resize</span>
-              <button
-                onClick={withHistory(resize.onToggle)}
-                className={`px-3 py-1 rounded-lg text-xs font-semibold transition-colors ${
-                  resize.enabled ? 'bg-violet-600 text-white' : 'bg-white/10 text-slate-400 hover:bg-white/15'
-                }`}
-              >
-                {resize.enabled ? 'On' : 'Off'}
-              </button>
+              <Switch label="Resize" checked={resize.enabled} onToggle={withHistory(resize.onToggle)} />
             </div>
 
             {resize.enabled ? (
@@ -109,7 +103,7 @@ export function ReduceMode({
                 onLockAspectToggle={withHistory(resize.onLockAspectToggle)}
               />
             ) : (
-              <p className="text-xs text-slate-500">
+              <p className="text-xs text-slate-400">
                 Leave resize off to keep the original dimensions and only reduce by format or quality.
               </p>
             )}

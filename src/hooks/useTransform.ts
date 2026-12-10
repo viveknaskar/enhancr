@@ -1,4 +1,4 @@
-import { useState, useCallback, useMemo } from 'react';
+import { useState, useCallback } from 'react';
 
 export function useTransform() {
   const [rotation, setRotation] = useState(0);
@@ -9,14 +9,6 @@ export function useTransform() {
   const rotateRight = useCallback(() => setRotation((r) => (r + 90) % 360), []);
   const toggleFlipH = useCallback(() => setFlipH((v) => !v), []);
   const toggleFlipV = useCallback(() => setFlipV((v) => !v), []);
-
-  const previewTransform = useMemo(() => {
-    const parts: string[] = [];
-    if (rotation) parts.push(`rotate(${rotation}deg)`);
-    if (flipH) parts.push('scaleX(-1)');
-    if (flipV) parts.push('scaleY(-1)');
-    return parts.join(' ') || undefined;
-  }, [rotation, flipH, flipV]);
 
   const reset = useCallback(() => {
     setRotation(0);
@@ -30,5 +22,5 @@ export function useTransform() {
     setFlipV(flipV);
   }, []);
 
-  return { rotation, flipH, flipV, rotateLeft, rotateRight, toggleFlipH, toggleFlipV, previewTransform, reset, restoreTransform };
+  return { rotation, flipH, flipV, rotateLeft, rotateRight, toggleFlipH, toggleFlipV, reset, restoreTransform };
 }

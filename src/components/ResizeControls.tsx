@@ -24,29 +24,29 @@ export function ResizeControls({
     <div className="space-y-3">
       <div className="flex items-end gap-2">
         <div className="flex-1">
-          <label className="text-xs text-slate-500 mb-1 block">Width</label>
+          <label className="text-xs text-slate-400 mb-1 block">Width</label>
           <input
             type="number" min={1} value={width} onChange={onWidthChange}
-            className="w-full bg-black/30 border border-white/10 rounded-lg px-3 py-2 text-sm text-slate-200 outline-none focus:border-violet-500/60 transition-colors"
+            className="w-full bg-black/30 border border-white/10 rounded-lg px-3 py-2 text-sm text-slate-200 outline-none focus:border-violet-400 transition-colors"
           />
         </div>
         <button
           onClick={onLockAspectToggle}
           title={lockAspect ? 'Unlock aspect ratio' : 'Lock aspect ratio'}
-          className={`p-2 rounded-lg transition-colors ${lockAspect ? 'text-violet-400 bg-violet-500/15' : 'text-slate-500 bg-white/5 hover:bg-white/10'}`}
+          className={`p-2 rounded-lg transition-colors ${lockAspect ? 'text-violet-400 bg-violet-500/15' : 'text-slate-400 bg-white/5 hover:bg-white/10'}`}
         >
           {lockAspect ? <Lock className="w-3.5 h-3.5" /> : <Unlock className="w-3.5 h-3.5" />}
         </button>
         <div className="flex-1">
-          <label className="text-xs text-slate-500 mb-1 block">Height</label>
+          <label className="text-xs text-slate-400 mb-1 block">Height</label>
           <input
             type="number" min={1} value={height} onChange={onHeightChange}
-            className="w-full bg-black/30 border border-white/10 rounded-lg px-3 py-2 text-sm text-slate-200 outline-none focus:border-violet-500/60 transition-colors"
+            className="w-full bg-black/30 border border-white/10 rounded-lg px-3 py-2 text-sm text-slate-200 outline-none focus:border-violet-400 transition-colors"
           />
         </div>
         <select
           value={unit} onChange={onUnitChange}
-          className="bg-black/30 border border-white/10 rounded-lg px-2 py-2 text-sm text-slate-300 outline-none focus:border-violet-500/60 transition-colors"
+          className="bg-black/30 border border-white/10 rounded-lg px-2 py-2 text-sm text-slate-300 outline-none focus:border-violet-400 transition-colors"
         >
           <option value="px">px</option>
           <option value="%">%</option>
@@ -69,7 +69,7 @@ export function ResizeControls({
       )}
 
       {outDims && (
-        <p className="text-xs text-slate-500">
+        <p className="text-xs text-slate-400">
           Output: <span className="text-violet-300 font-mono">{outDims.w} × {outDims.h} px</span>
         </p>
       )}

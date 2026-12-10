@@ -2,7 +2,9 @@ import React from 'react';
 import { Upload } from 'lucide-react';
 import type { CropRect, CropHandle } from '../types';
 import type { ImageBounds } from '../hooks/useCrop';
+import type { ImageEdits } from '../lib/renderImage';
 import { CropOverlay } from './CropOverlay';
+import { ImagePreview } from './ImagePreview';
 import { SplitOverlay } from './SplitOverlay';
 
 type SplitDirection = 'vertical' | 'horizontal' | 'grid';
@@ -16,14 +18,12 @@ interface Props {
   showOriginal: boolean;
   mode: AppMode;
   setShowOriginal: (v: boolean) => void;
-  filterString: string;
-  previewTransform: string | undefined;
+  edits: ImageEdits;
+  background?: string;
   cropMode: boolean;
   crop: CropRect;
   originalDimensions: { w: number; h: number } | null;
   outDims: { w: number; h: number } | null;
-  resizeEnabled: boolean;
-  rotation: number;
   splitDirection?: SplitDirection;
   splitColumns?: number;
   splitRows?: number;
@@ -41,12 +41,16 @@ interface Props {
 
 export function ImageUploadZone({
   selectedImage, isDragging, isProcessing, showOriginal, mode, setShowOriginal,
-  filterString, previewTransform, cropMode, crop, originalDimensions, outDims,
-  resizeEnabled, rotation, isDraggingCrop,
+  edits, background, cropMode, crop, originalDimensions, outDims,
+  isDraggingCrop,
   splitDirection, splitColumns, splitRows,
   onHandlePointerDown, onPointerMove, onPointerUp,
   onDrop, onDragOver, onDragLeave, onFileChange, onReplaceClick, fileInputRef,
 }: Props) {
+  const isTurned = edits.rotation % 180 !== 0;
+  const sizeChanged = originalDimensions && outDims &&
+    (outDims.w !== originalDimensions.w || outDims.h !== originalDimensions.h);
+
   return (
     <div className="bg-white/5 backdrop-blur-sm border border-white/10 rounded-2xl p-5 mb-5">
       <input
@@ -70,15 +74,7 @@ export function ImageUploadZone({
       >
         {selectedImage ? (
           <>
-            <img
-              src={selectedImage}
-              alt="Preview"
-              className="w-full h-full object-contain"
-              style={{
-                filter: showOriginal ? 'none' : filterString,
-                transform: showOriginal ? 'none' : previewTransform,
-              }}
-            />
+            <ImagePreview src={selectedImage} edits={edits} background={background} />
             {!isProcessing && !cropMode && mode === 'edit' && (
               <button
                 onPointerDown={() => setShowOriginal(true)}
@@ -87,7 +83,7 @@ export function ImageUploadZone({
                 onKeyDown={(e) => { if (e.key === ' ' || e.key === 'Enter') setShowOriginal(true); }}
                 onKeyUp={() => setShowOriginal(false)}
                 onBlur={() => setShowOriginal(false)}
-                className="absolute bottom-2 right-2 px-2.5 py-1 rounded-lg text-xs font-medium bg-black/60 text-slate-300 border border-white/10 hover:bg-black/80 select-none"
+                className="absolute bottom-2 right-2 px-2.5 py-1.5 rounded-lg text-xs font-medium bg-black/60 text-slate-300 border border-white/10 hover:bg-black/80 select-none"
                 aria-label={showOriginal ? 'Showing original' : 'Hold to compare original'}
               >
                 {showOriginal ? 'Original' : 'Compare'}
@@ -105,21 +101,21 @@ export function ImageUploadZone({
             {cropMode && originalDimensions && (
               <CropOverlay
                 crop={crop}
-                naturalWidth={originalDimensions.w}
-                naturalHeight={originalDimensions.h}
+                viewWidth={isTurned ? originalDimensions.h : originalDimensions.w}
+                viewHeight={isTurned ? originalDimensions.w : originalDimensions.h}
                 onHandlePointerDown={onHandlePointerDown}
                 onPointerMove={onPointerMove}
                 onPointerUp={onPointerUp}
                 isDragging={isDraggingCrop}
               />
             )}
-            {mode === 'split' && originalDimensions && splitDirection !== undefined && (
+            {mode === 'split' && outDims && splitDirection !== undefined && (
               <SplitOverlay
                 splitDirection={splitDirection}
                 splitColumns={splitColumns ?? 2}
                 splitRows={splitRows ?? 2}
-                naturalWidth={originalDimensions.w}
-                naturalHeight={originalDimensions.h}
+                naturalWidth={outDims.w}
+                naturalHeight={outDims.h}
               />
             )}
           </>
@@ -129,26 +125,27 @@ export function ImageUploadZone({
               <Upload className="w-7 h-7 text-slate-400" />
             </div>
             <p className="text-slate-300 font-medium mb-1">Drop your image here</p>
-            <p className="text-slate-500 text-sm mb-5">PNG, JPG, WebP, GIF, AVIF, TIFF supported</p>
-            <span className="inline-block bg-violet-600 text-white text-sm font-medium px-5 py-2.5 rounded-lg">
+            <p className="text-slate-400 text-sm mb-5">PNG, JPG, WebP, GIF, AVIF, TIFF supported</p>
+            {/* The click bubbles to the drop zone, which opens the picker. */}
+            <button type="button" className="bg-violet-600 text-white text-sm font-medium px-5 py-2.5 rounded-lg focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-violet-300">
               Choose File
-            </span>
+            </button>
           </div>
         )}
       </div>
 
       {selectedImage && (
-        <div className="flex items-center justify-between mt-3">
+        <div className="flex items-center justify-between mt-2">
           <button
             onClick={onReplaceClick}
-            className="text-xs text-slate-400 hover:text-violet-400 transition-colors underline underline-offset-2"
+            className="py-1.5 text-xs text-slate-400 hover:text-violet-400 transition-colors underline underline-offset-2"
           >
             Replace image
           </button>
           {outDims && (
-            <span className="text-xs text-slate-500 font-mono">
+            <span className="text-xs text-slate-400 font-mono">
               {originalDimensions?.w} × {originalDimensions?.h}
-              {(resizeEnabled || rotation % 180 !== 0) && (
+              {sizeChanged && (
                 <span className="text-violet-400 ml-1">→ {outDims.w} × {outDims.h}</span>
               )}
               {' '}px

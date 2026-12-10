@@ -1,4 +1,4 @@
-import { useState, useCallback, useMemo } from 'react';
+import { useState, useCallback } from 'react';
 import { FilterState, FILTER_DEFAULTS } from '../types';
 
 export function buildFilterString(f: FilterState): string {
@@ -29,7 +29,5 @@ export function useFilters() {
 
   const restoreFilters = useCallback((state: FilterState) => setFilters(state), []);
 
-  const filterString = useMemo(() => buildFilterString(filters), [filters]);
-
-  return { filters, setFilter, filterString, reset, restoreFilters };
+  return { filters, setFilter, reset, restoreFilters };
 }

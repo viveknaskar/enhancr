@@ -38,12 +38,12 @@ export function ConvertMode({ selectedImage, sourceFormatLabel, outputFormatLabe
 
         <div className="flex items-center justify-between rounded-xl border border-white/10 bg-black/20 px-4 py-3 mb-4">
           <div>
-            <p className="text-xs uppercase tracking-widest text-slate-500">Source</p>
+            <p className="text-xs uppercase tracking-widest text-slate-400">Source</p>
             <p className="text-sm font-semibold text-slate-200">{selectedImage ? sourceFormatLabel : 'No file selected'}</p>
           </div>
           <div className="text-violet-400 text-lg">→</div>
           <div className="text-right">
-            <p className="text-xs uppercase tracking-widest text-slate-500">Target</p>
+            <p className="text-xs uppercase tracking-widest text-slate-400">Target</p>
             <p className="text-sm font-semibold text-slate-200">{outputFormatLabel}</p>
           </div>
         </div>

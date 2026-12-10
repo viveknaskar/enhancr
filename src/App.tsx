@@ -1,8 +1,11 @@
 import React, { useState, useCallback, useRef, useEffect, useMemo } from 'react';
 import toast, { Toaster } from 'react-hot-toast';
 
-import { AppMode, EditSnapshot, ResizeState, ResizeUnit } from './types';
+import { AppMode, DEFAULT_CROP, EditSnapshot, FILTER_DEFAULTS, ResizeState, ResizeUnit } from './types';
 import { MAX_UPLOAD_BYTES, REDUCE_DEFAULT_PERCENT } from './constants';
+import { denoise } from './lib/denoise';
+import { cropToView } from './lib/cropOrientation';
+import { ImageEdits, renderImage } from './lib/renderImage';
 import { useHistory } from './hooks/useHistory';
 import { useFilters } from './hooks/useFilters';
 import { useTransform } from './hooks/useTransform';
@@ -16,6 +19,12 @@ import { EditMode } from './components/modes/EditMode';
 import { ConvertMode } from './components/modes/ConvertMode';
 import { ReduceMode } from './components/modes/ReduceMode';
 import { SplitMode } from './components/modes/SplitMode';
+
+const NO_RESIZE: ResizeState = { enabled: false, width: 0, height: 0, unit: 'px', mode: 'fit', lockAspect: true };
+
+const NO_EDITS: ImageEdits = {
+  crop: DEFAULT_CROP, resize: NO_RESIZE, rotation: 0, flipH: false, flipV: false, filters: FILTER_DEFAULTS,
+};
 
 function resizeSnapshot({ enabled, width, height, unit, mode, lockAspect }: ResizeState): ResizeState {
   return { enabled, width, height, unit, mode, lockAspect };
@@ -34,9 +43,13 @@ function App() {
   const [splitRows, setSplitRows] = useState(2);
 
   const fileInputRef = useRef<HTMLInputElement>(null);
-  const activeWorkerRef = useRef<Worker | null>(null);
+  const unmountRef = useRef(new AbortController());
 
-  useEffect(() => { return () => { activeWorkerRef.current?.terminate(); }; }, []);
+  useEffect(() => {
+    const controller = new AbortController();
+    unmountRef.current = controller;
+    return () => controller.abort();
+  }, []);
 
   const filters = useFilters();
   const transform = useTransform();
@@ -119,6 +132,26 @@ function App() {
   }, [resize.getOutputDimensions, resize.originalDimensions, transform.rotation, cropTool.crop]);
 
   const outputMime = exportSettings.getMimeType();
+  const background = outputMime === 'image/jpeg' ? exportSettings.bgColor : undefined;
+
+  const { enabled, width, height, unit, mode: resizeMode, lockAspect } = resize;
+  const { rotation, flipH, flipV } = transform;
+  const edits = useMemo((): ImageEdits => ({
+    crop: cropTool.crop,
+    resize: { enabled, width, height, unit, mode: resizeMode, lockAspect },
+    rotation,
+    flipH,
+    flipV,
+    filters: filters.filters,
+  }), [cropTool.crop, enabled, width, height, unit, resizeMode, lockAspect, rotation, flipH, flipV, filters.filters]);
+
+  // Compare shows the untouched image; the crop tool needs the whole image to select from.
+  const previewEdits = useMemo((): ImageEdits => {
+    if (showOriginal) return NO_EDITS;
+    if (cropTool.cropMode) return { ...edits, crop: DEFAULT_CROP, resize: NO_RESIZE };
+    return edits;
+  }, [edits, showOriginal, cropTool.cropMode]);
+
   const showBgColor = outputMime === 'image/jpeg';
   const showQuality = outputMime === 'image/jpeg' || outputMime === 'image/webp';
   const sourceFormatLabel = imageType.replace('image/', '').toUpperCase();
@@ -174,95 +207,25 @@ function App() {
 
   // ── Canvas rendering ───────────────────────────────────────────────────────
 
-  const applyDenoiseInWorker = useCallback((imageData: ImageData, strength: number): Promise<ImageData> =>
-    new Promise((resolve, reject) => {
-      const worker = new Worker(new URL('./denoise.worker.ts', import.meta.url), { type: 'module' });
-      activeWorkerRef.current = worker;
-      worker.onmessage = (e) => {
-        activeWorkerRef.current = null;
-        resolve(new ImageData(e.data.data, imageData.width, imageData.height));
-        worker.terminate();
-      };
-      worker.onerror = (e) => { activeWorkerRef.current = null; worker.terminate(); reject(e); };
-      const copy = new Uint8ClampedArray(imageData.data);
-      worker.postMessage({ data: copy, width: imageData.width, height: imageData.height, strength }, [copy.buffer]);
-    }), []);
-
   const renderProcessedCanvas = useCallback(async (): Promise<HTMLCanvasElement> => {
     if (!selectedImage) throw new Error('No image selected');
-    const canvas = document.createElement('canvas');
-
-    await new Promise<void>((resolve, reject) => {
-      const img = new Image();
-      img.src = selectedImage;
-      img.onerror = () => reject(new Error('Failed to process the image. Please try again.'));
-      img.onload = async () => {
-        try {
-          const cX = Math.round(cropTool.crop.x * img.width);
-          const cY = Math.round(cropTool.crop.y * img.height);
-          const cW = Math.round(cropTool.crop.w * img.width);
-          const cH = Math.round(cropTool.crop.h * img.height);
-
-          let srcX = 0, srcY = 0, srcW = cW, srcH = cH;
-          let outW = cW, outH = cH;
-
-          if (resize.enabled) {
-            if (resize.unit === '%') {
-              outW = Math.round(cW * resize.width / 100);
-              outH = Math.round(cH * resize.height / 100);
-            } else {
-              const tw = resize.width || cW;
-              const th = resize.height || cH;
-              if (resize.mode === 'stretch') { outW = tw; outH = th; }
-              else if (resize.mode === 'fit') {
-                const scale = Math.min(tw / cW, th / cH);
-                outW = Math.round(cW * scale);
-                outH = Math.round(cH * scale);
-              } else {
-                outW = tw; outH = th;
-                const scale = Math.max(tw / cW, th / cH);
-                srcW = cW / scale; srcH = cH / scale;
-                srcX = (cW - srcW) / 2; srcY = (cH - srcH) / 2;
-              }
-            }
-          }
-
-          const isSwapped = transform.rotation === 90 || transform.rotation === 270;
-          canvas.width  = isSwapped ? outH : outW;
-          canvas.height = isSwapped ? outW : outH;
-
-          const ctx = canvas.getContext('2d');
-          if (!ctx) { reject(new Error('Failed to initialize canvas. Try a smaller image or refresh the page.')); return; }
-
-          if (exportSettings.getMimeType() === 'image/jpeg') {
-            ctx.fillStyle = exportSettings.bgColor;
-            ctx.fillRect(0, 0, canvas.width, canvas.height);
-          }
-
-          ctx.save();
-          ctx.translate(canvas.width / 2, canvas.height / 2);
-          ctx.rotate((transform.rotation * Math.PI) / 180);
-          if (transform.flipH) ctx.scale(-1, 1);
-          if (transform.flipV) ctx.scale(1, -1);
-          ctx.filter = filters.filterString;
-          ctx.drawImage(img, cX + srcX, cY + srcY, srcW, srcH, -outW / 2, -outH / 2, outW, outH);
-          ctx.filter = 'none';
-          ctx.restore();
-
-          if (filters.filters.denoise > 0) {
-            const id = ctx.getImageData(0, 0, canvas.width, canvas.height);
-            const denoised = await applyDenoiseInWorker(id, filters.filters.denoise / 100);
-            ctx.putImageData(denoised, 0, 0);
-          }
-          resolve();
-        } catch (error) {
-          reject(error instanceof Error ? error : new Error('Failed to process the image. Please try again.'));
-        }
-      };
+    const img = await new Promise<HTMLImageElement>((resolve, reject) => {
+      const el = new Image();
+      el.onload = () => resolve(el);
+      el.onerror = () => reject(new Error('Failed to process the image. Please try again.'));
+      el.src = selectedImage;
     });
 
+    const canvas = document.createElement('canvas');
+    const ctx = renderImage(canvas, img, edits, { background });
+    if (!ctx) throw new Error('Failed to initialize canvas. Try a smaller image or refresh the page.');
+
+    if (edits.filters.denoise > 0) {
+      const pixels = ctx.getImageData(0, 0, canvas.width, canvas.height);
+      ctx.putImageData(await denoise(pixels, edits.filters.denoise / 100, unmountRef.current.signal), 0, 0);
+    }
     return canvas;
-  }, [selectedImage, cropTool.crop, resize.enabled, resize.height, resize.mode, resize.unit, resize.width, transform.rotation, transform.flipH, transform.flipV, filters.filterString, filters.filters.denoise, exportSettings, applyDenoiseInWorker]);
+  }, [selectedImage, edits, background]);
 
   // ── Download / Split ───────────────────────────────────────────────────────
 
@@ -320,6 +283,14 @@ function App() {
     }
   }, [selectedImage, renderProcessedCanvas, exportSettings, filters.filters.quality, splitDirection, splitColumns, splitRows]);
 
+  // ── Mode switching ─────────────────────────────────────────────────────────
+
+  // The crop tool lives in Edit, so leaving keeps the current selection.
+  const handleModeChange = useCallback((next: AppMode) => {
+    if (cropTool.cropMode && next !== 'edit') applyCropWithHistory();
+    setMode(next);
+  }, [applyCropWithHistory, cropTool.cropMode]);
+
   // ── Shared export props ────────────────────────────────────────────────────
 
   const sharedExportSettings = {
@@ -368,7 +339,7 @@ function App() {
           </div>
           <h1 className="sr-only">Enhancr</h1>
           <p className="text-slate-400 text-sm">{headerSubtitle[mode]}</p>
-          <ModeTabBar mode={mode} onChange={setMode} />
+          <ModeTabBar mode={mode} onChange={handleModeChange} />
         </header>
 
         <ImageUploadZone
@@ -378,20 +349,18 @@ function App() {
           showOriginal={showOriginal}
           mode={mode}
           setShowOriginal={setShowOriginal}
-          filterString={filters.filterString}
-          previewTransform={transform.previewTransform}
+          edits={previewEdits}
+          background={showOriginal ? undefined : background}
           cropMode={cropTool.cropMode}
-          crop={cropTool.crop}
+          crop={cropToView(cropTool.crop, transform)}
           originalDimensions={resize.originalDimensions}
           outDims={outDims}
-          resizeEnabled={resize.enabled}
-          rotation={transform.rotation}
           splitDirection={splitDirection}
           splitColumns={splitColumns}
           splitRows={splitRows}
           isDraggingCrop={cropTool.isDragging}
           onHandlePointerDown={cropTool.onHandlePointerDown}
-          onPointerMove={cropTool.onPointerMove}
+          onPointerMove={(e, bounds) => cropTool.onPointerMove(e, bounds, transform)}
           onPointerUp={cropTool.onPointerUp}
           onDrop={handleDrop}
           onDragOver={handleDragOver}

@@ -33,17 +33,17 @@ describe('SliderRow', () => {
     expect(screen.queryByRole('button', { name: /reset sepia/i })).not.toBeInTheDocument();
   });
 
-  it('reset button has pointer-events-none when value equals defaultValue', () => {
+  it('reset button is hidden when value equals defaultValue', () => {
     render(<SliderRow label="Brightness" value={100} displayValue="100%" min={0} max={200} defaultValue={100} onChange={() => {}} />);
     const btn = screen.getByRole('button', { name: /reset brightness/i });
-    expect(btn).toHaveClass('pointer-events-none');
+    expect(btn).toHaveClass('invisible');
   });
 
-  it('reset button has group-hover class when value differs from defaultValue', () => {
+  it('reset button is always visible, without hover, when value differs from defaultValue', () => {
     render(<SliderRow label="Brightness" value={150} displayValue="150%" min={0} max={200} defaultValue={100} onChange={() => {}} />);
     const btn = screen.getByRole('button', { name: /reset brightness/i });
-    expect(btn).toHaveClass('group-hover:opacity-100');
-    expect(btn).not.toHaveClass('pointer-events-none');
+    expect(btn).not.toHaveClass('invisible');
+    expect(btn).not.toHaveClass('opacity-0');
   });
 
   it('clicking the reset button calls onChange with the defaultValue', async () => {
@@ -90,6 +90,13 @@ describe('SliderRow', () => {
       expect(onEditStart).toHaveBeenCalledTimes(1);
       fireEvent.keyDown(input, { key: 'ArrowRight' }); set('103');
       expect(onEditStart).toHaveBeenCalledTimes(2);
+    });
+
+    it('moves focus to the slider after a reset, since the button disappears', () => {
+      const { input, set } = setup();
+      set('150');
+      fireEvent.click(screen.getByRole('button', { name: /reset contrast/i }));
+      expect(input).toHaveFocus();
     });
 
     it('fires for the per-slider reset', async () => {

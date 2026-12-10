@@ -25,17 +25,4 @@ describe('useFilters', () => {
     act(() => { result.current.reset(); });
     expect(result.current.filters).toEqual(FILTER_DEFAULTS);
   });
-
-  it('exposes a non-empty filterString', () => {
-    const { result } = renderHook(() => useFilters());
-    expect(result.current.filterString.length).toBeGreaterThan(0);
-  });
-
-  it('updates filterString when a filter changes', () => {
-    const { result } = renderHook(() => useFilters());
-    const before = result.current.filterString;
-    act(() => { result.current.setFilter('sepia', 80); });
-    expect(result.current.filterString).not.toBe(before);
-    expect(result.current.filterString).toContain('sepia(80%)');
-  });
 });

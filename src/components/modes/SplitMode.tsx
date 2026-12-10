@@ -64,15 +64,15 @@ export function SplitMode({
 
         <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 mb-4">
           <div className="rounded-xl border border-white/10 bg-black/20 px-4 py-3">
-            <p className="text-xs uppercase tracking-widest text-slate-500">Source</p>
+            <p className="text-xs uppercase tracking-widest text-slate-400">Source</p>
             <p className="text-sm font-semibold text-slate-200">{selectedImage ? sourceFormatLabel : 'No file selected'}</p>
           </div>
           <div className="rounded-xl border border-white/10 bg-black/20 px-4 py-3">
-            <p className="text-xs uppercase tracking-widest text-slate-500">Output Format</p>
+            <p className="text-xs uppercase tracking-widest text-slate-400">Output Format</p>
             <p className="text-sm font-semibold text-slate-200">{outputFormatLabel}</p>
           </div>
           <div className="rounded-xl border border-white/10 bg-black/20 px-4 py-3">
-            <p className="text-xs uppercase tracking-widest text-slate-500">Pieces</p>
+            <p className="text-xs uppercase tracking-widest text-slate-400">Pieces</p>
             <p className="text-sm font-semibold text-slate-200">{pieceCount}</p>
           </div>
         </div>
@@ -97,22 +97,22 @@ export function SplitMode({
 
           {(splitDirection === 'vertical' || splitDirection === 'grid') && (
             <div>
-              <label className="text-sm text-slate-300 mb-2 block">Columns <span className="text-slate-500">(max 12)</span></label>
+              <label className="text-sm text-slate-300 mb-2 block">Columns <span className="text-slate-400">(max 12)</span></label>
               <input
                 type="number" min={2} max={12} value={splitColumns}
                 onChange={(e) => setSplitColumns(Math.min(12, Math.max(2, Number(e.target.value) || 2)))}
-                className="w-full bg-black/30 border border-white/10 rounded-lg px-3 py-2 text-sm text-slate-200 outline-none focus:border-violet-500/60 transition-colors"
+                className="w-full bg-black/30 border border-white/10 rounded-lg px-3 py-2 text-sm text-slate-200 outline-none focus:border-violet-400 transition-colors"
               />
             </div>
           )}
 
           {(splitDirection === 'horizontal' || splitDirection === 'grid') && (
             <div>
-              <label className="text-sm text-slate-300 mb-2 block">Rows <span className="text-slate-500">(max 12)</span></label>
+              <label className="text-sm text-slate-300 mb-2 block">Rows <span className="text-slate-400">(max 12)</span></label>
               <input
                 type="number" min={2} max={12} value={splitRows}
                 onChange={(e) => setSplitRows(Math.min(12, Math.max(2, Number(e.target.value) || 2)))}
-                className="w-full bg-black/30 border border-white/10 rounded-lg px-3 py-2 text-sm text-slate-200 outline-none focus:border-violet-500/60 transition-colors"
+                className="w-full bg-black/30 border border-white/10 rounded-lg px-3 py-2 text-sm text-slate-200 outline-none focus:border-violet-400 transition-colors"
               />
             </div>
           )}

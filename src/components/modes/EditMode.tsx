@@ -7,6 +7,7 @@ import { ExportFormat, ResizeMode, ResizeUnit, FILTER_DEFAULTS, FilterState } fr
 import { SliderRow } from '../SliderRow';
 import { SectionHeader } from '../SectionHeader';
 import { IconBtn } from '../IconBtn';
+import { Switch } from '../Switch';
 import { ResizeControls } from '../ResizeControls';
 import { ExportFields } from '../ExportFields';
 
@@ -132,7 +133,7 @@ export function EditMode({
             <div className="mt-2 border-t border-white/5 pt-3">
               {crop.active ? (
                 <>
-                  <p className="text-xs text-slate-500 mb-2 leading-relaxed">
+                  <p className="text-xs text-slate-400 mb-2 leading-relaxed">
                     Drag the box or handles to select a region.
                   </p>
                   <div className="flex gap-2">
@@ -166,14 +167,7 @@ export function EditMode({
               <div className="text-violet-400"><Maximize2 className="w-3.5 h-3.5" /></div>
               <span className="text-xs font-semibold uppercase tracking-widest text-slate-400">Resize</span>
               <div className="flex-1 h-px bg-white/5" />
-              <button
-                onClick={withHistory(resize.onToggle)}
-                className={`px-3 py-1 rounded-lg text-xs font-semibold transition-colors ${
-                  resize.enabled ? 'bg-violet-600 text-white' : 'bg-white/10 text-slate-400 hover:bg-white/15'
-                }`}
-              >
-                {resize.enabled ? 'On' : 'Off'}
-              </button>
+              <Switch label="Resize" checked={resize.enabled} onToggle={withHistory(resize.onToggle)} />
             </div>
 
             {resize.enabled ? (
@@ -191,7 +185,7 @@ export function EditMode({
                 onLockAspectToggle={withHistory(resize.onLockAspectToggle)}
               />
             ) : (
-              <p className="text-xs text-slate-600">Enable to set custom dimensions.</p>
+              <p className="text-xs text-slate-400">Turn on to set custom dimensions.</p>
             )}
           </div>
         </div>
@@ -199,7 +193,7 @@ export function EditMode({
         {/* Column 2: Color Adjustments */}
         <div className={`bg-white/5 backdrop-blur-sm border border-white/10 rounded-2xl p-5 md:block ${mobileTab === 'color' ? 'block' : 'hidden'}`}>
           <SectionHeader icon={<Sparkles className="w-3.5 h-3.5" />} label="Color Adjustments" />
-          <div className="space-y-5">
+          <div className="space-y-5 coarse:space-y-0">
             <SliderRow label="Brightness" value={filters.values.brightness} displayValue={`${filters.values.brightness}%`} min={0} max={200} defaultValue={FILTER_DEFAULTS.brightness} onChange={(v) => filters.onChange('brightness', v)} onEditStart={filters.onEditStart} />
             <SliderRow label="Contrast"   value={filters.values.contrast}   displayValue={`${filters.values.contrast}%`}   min={0} max={200} defaultValue={FILTER_DEFAULTS.contrast}   onChange={(v) => filters.onChange('contrast', v)}   onEditStart={filters.onEditStart} />
             <SliderRow label="Saturation" value={filters.values.saturation} displayValue={`${filters.values.saturation}%`} min={0} max={200} defaultValue={FILTER_DEFAULTS.saturation} onChange={(v) => filters.onChange('saturation', v)} onEditStart={filters.onEditStart} />
@@ -214,7 +208,7 @@ export function EditMode({
           {/* Enhancement */}
           <div className="bg-white/5 backdrop-blur-sm border border-white/10 rounded-2xl p-5">
             <SectionHeader icon={<ZoomIn className="w-3.5 h-3.5" />} label="Enhancement" />
-            <div className="space-y-5">
+            <div className="space-y-5 coarse:space-y-0">
               <SliderRow label="Sharpen"         value={filters.values.sharpen} displayValue={filters.values.sharpen.toFixed(2)} min={0} max={1}   step={0.01} defaultValue={FILTER_DEFAULTS.sharpen} onChange={(v) => filters.onChange('sharpen', v)} onEditStart={filters.onEditStart} />
               <SliderRow label="Noise Reduction" value={filters.values.denoise} displayValue={`${filters.values.denoise}%`}     min={0} max={100}            defaultValue={FILTER_DEFAULTS.denoise} onChange={(v) => filters.onChange('denoise', v)} onEditStart={filters.onEditStart} />
               <SliderRow label="Blur"            value={filters.values.blur}   displayValue={`${filters.values.blur}px`}       min={0} max={10}  step={0.1}  defaultValue={FILTER_DEFAULTS.blur}    onChange={(v) => filters.onChange('blur', v)}   onEditStart={filters.onEditStart} />

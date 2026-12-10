@@ -11,7 +11,9 @@ vi.mock('react-hot-toast', () => ({
 const fileInput = () => document.querySelector('input[type="file"]') as HTMLInputElement;
 const button = (name: string | RegExp) => screen.getByRole('button', { name });
 const slider = (name: string) => screen.getByRole('slider', { name });
-const preview = () => screen.getByAltText('Preview');
+const preview = () => screen.getByRole('img', { name: 'Preview' });
+const flipped = () => button('Flip horizontal').getAttribute('aria-pressed') === 'true';
+const rotated = () => screen.queryAllByText(/800 × 1200/).length > 0;
 
 async function loadImage(type = 'image/png') {
   await userEvent.upload(fileInput(), new File(['x'], 'photo.png', { type }));
@@ -19,8 +21,6 @@ async function loadImage(type = 'image/png') {
 }
 
 beforeEach(() => {
-  // jsdom has no ResizeObserver, which the crop and split overlays use.
-  vi.stubGlobal('ResizeObserver', class { observe() {} disconnect() {} });
   // jsdom never loads images: fire onload with a fixed 1200 × 800 size.
   vi.spyOn(Image.prototype, 'src', 'set').mockImplementation(function (this: HTMLImageElement) {
     setTimeout(() => this.onload?.(new Event('load')), 0);
@@ -29,10 +29,7 @@ beforeEach(() => {
   vi.spyOn(Image.prototype, 'height', 'get').mockReturnValue(800);
 });
 
-afterEach(() => {
-  vi.restoreAllMocks();
-  vi.unstubAllGlobals();
-});
+afterEach(() => { vi.restoreAllMocks(); });
 
 describe('App — file picker', () => {
   it('opens from the empty drop zone', async () => {
@@ -104,9 +101,9 @@ describe('App — undo and redo', () => {
     fireEvent.click(button('Flip horizontal'));
 
     fireEvent.click(button('Undo'));
-    expect(preview().style.transform).toBe('rotate(90deg)');
+    expect([rotated(), flipped()]).toEqual([true, false]);
     fireEvent.click(button('Undo'));
-    expect(preview().style.transform).toBe('');
+    expect([rotated(), flipped()]).toEqual([false, false]);
     expect(slider('Brightness')).toHaveValue('150');
     fireEvent.click(button('Undo'));
     expect(slider('Brightness')).toHaveValue('100');
@@ -114,7 +111,7 @@ describe('App — undo and redo', () => {
 
     for (let i = 0; i < 3; i += 1) fireEvent.click(button('Redo'));
     expect(slider('Brightness')).toHaveValue('150');
-    expect(preview().style.transform).toBe('rotate(90deg) scaleX(-1)');
+    expect([rotated(), flipped()]).toEqual([true, true]);
   });
 
   it('redoes with Ctrl+Shift+Z, which reports an uppercase key', async () => {
@@ -122,9 +119,9 @@ describe('App — undo and redo', () => {
     await loadImage();
     fireEvent.click(button('Flip horizontal'));
     fireEvent.keyDown(window, { key: 'z', ctrlKey: true });
-    expect(preview().style.transform).toBe('');
+    expect(flipped()).toBe(false);
     fireEvent.keyDown(window, { key: 'Z', ctrlKey: true, shiftKey: true });
-    expect(preview().style.transform).toBe('scaleX(-1)');
+    expect(flipped()).toBe(true);
   });
 
   it('undoes a quality change without touching earlier edits', async () => {
@@ -134,7 +131,7 @@ describe('App — undo and redo', () => {
     fireEvent.change(slider('Quality'), { target: { value: '40' } });
     fireEvent.click(button('Undo'));
     expect(slider('Quality')).toHaveValue('90');
-    expect(preview().style.transform).toBe('scaleX(-1)');
+    expect(flipped()).toBe(true);
   });
 
   it('undoes a Reduce resize change', async () => {
@@ -146,24 +143,61 @@ describe('App — undo and redo', () => {
     fireEvent.keyDown(window, { key: 'z', ctrlKey: true });
     expect(screen.getAllByText(/840 × 560/).length).toBeGreaterThan(0);
   });
+});
 
-  it('does not bring back an unapplied crop selection on redo', async () => {
+describe('App — crop', () => {
+  beforeEach(() => {
     // jsdom has no pointer capture or layout, and the crop overlay needs both.
     Element.prototype.setPointerCapture = () => {};
     vi.spyOn(Element.prototype, 'clientWidth', 'get').mockReturnValue(1200);
     vi.spyOn(Element.prototype, 'clientHeight', 'get').mockReturnValue(800);
-    render(<App />);
-    await loadImage();
-    fireEvent.click(button('Flip horizontal'));
+  });
+
+  /** Enter crop mode and drag the right edge halfway in, leaving the left half. */
+  function selectLeftHalf() {
     fireEvent.click(button('Crop image'));
-    const handle = [...document.querySelectorAll('div')].filter((d) => d.style.cursor === 'ew-resize').pop()!;
+    const handle = screen.getByTestId('crop-handle-e');
     fireEvent(handle, new MouseEvent('pointerdown', { bubbles: true, clientX: 1200 }));
     fireEvent(handle, new MouseEvent('pointermove', { bubbles: true, clientX: 600 }));
     fireEvent(handle, new MouseEvent('pointerup', { bubbles: true }));
     expect(screen.getByText('600 × 800 px')).toBeInTheDocument();
+  }
+
+  it('does not bring back an unapplied selection on redo', async () => {
+    render(<App />);
+    await loadImage();
+    fireEvent.click(button('Flip horizontal'));
+    selectLeftHalf();
     fireEvent.click(button('Undo'));
     fireEvent.click(button('Redo'));
     fireEvent.click(button('Reduce'));
     expect(screen.getAllByText(/840 × 560/).length).toBeGreaterThan(0);
+  });
+
+  it('shows the cropped size after Apply', async () => {
+    render(<App />);
+    await loadImage();
+    selectLeftHalf();
+    fireEvent.click(button('Apply'));
+    expect(screen.getByText(/→ 600 × 800/)).toBeInTheDocument();
+  });
+
+  it('applies the selection when switching modes', async () => {
+    render(<App />);
+    await loadImage();
+    selectLeftHalf();
+    fireEvent.click(button('Convert'));
+    expect(screen.queryByTestId('crop-handle-e')).not.toBeInTheDocument();
+    expect(screen.getByText(/→ 600 × 800/)).toBeInTheDocument();
+  });
+});
+
+describe('App — keyboard access', () => {
+  it('opens the file picker from the Choose File button', async () => {
+    render(<App />);
+    const open = vi.spyOn(fileInput(), 'click').mockImplementation(() => {});
+    button('Choose File').focus();
+    await userEvent.keyboard('{Enter}');
+    expect(open).toHaveBeenCalledTimes(1);
   });
 });

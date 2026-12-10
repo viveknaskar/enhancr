@@ -130,4 +130,14 @@ describe('useCrop', () => {
     expect(result.current.crop.w).toBeGreaterThanOrEqual(0.02);
     expect(result.current.crop.h).toBeGreaterThanOrEqual(0.02);
   });
+
+  it('selects what the person sees when the image is flipped', () => {
+    const { result } = renderHook(() => useCrop());
+    const bounds = { x: 0, y: 0, w: 1000, h: 1000 };
+    const down = { clientX: 1000, clientY: 0, preventDefault: () => {}, stopPropagation: () => {}, currentTarget: { setPointerCapture: () => {} } } as unknown as React.PointerEvent;
+    act(() => result.current.onHandlePointerDown('e', down));
+    act(() => result.current.onPointerMove({ clientX: 500, clientY: 0 } as unknown as React.PointerEvent, bounds, { rotation: 0, flipH: true, flipV: false }));
+    // The visible left half of a mirrored image is the right half of the source.
+    expect(result.current.crop).toEqual({ x: 0.5, y: 0, w: 0.5, h: 1 });
+  });
 });

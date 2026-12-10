@@ -44,7 +44,7 @@ A browser-based image editor with four dedicated modes: Edit, Convert, Reduce, a
 - **Visual crop tool** — drag the crop box to position, drag handles to resize; the area outside the selection is dimmed and a live pixel-dimension label updates as you adjust
 - **Touch & mobile support** — all crop handles and drag interactions work on touchscreens using pointer events
 - **Mobile tabbed layout** — on small screens the adjustment panels switch to a tab bar (Transform / Colors / Enhancement) so the image and controls are both visible without scrolling
-- **Per-control reset** — hover over any slider to reveal a ↺ button that resets just that control back to its default, without affecting anything else
+- **Per-control reset** — a ↺ button appears next to any slider you change and resets just that control back to its default, without affecting anything else
 - **Undo / Redo** — step back and forward through your edit history (Ctrl/Cmd+Z, Ctrl/Cmd+Shift+Z)
 - **Noise reduction off the main thread** — runs in a Web Worker so the UI never freezes
 - **Smart export format** — PNG/WebP/GIF/AVIF/TIFF inputs export as PNG (preserves transparency); JPEG inputs export as JPEG with adjustable quality
@@ -63,7 +63,7 @@ Open http://localhost:5173 in your browser.
 
 1. **Upload** — drag and drop an image or click the upload zone (JPEG, PNG, WebP, GIF, AVIF, TIFF)
 2. **Pick a mode** — choose Edit, Convert, Reduce, or Split from the tab bar below the header
-3. **Edit** — move the sliders to tune brightness, contrast, saturation, sharpness, noise reduction, and blur; hover any slider to reveal a ↺ reset button for that control
+3. **Edit** — move the sliders to tune brightness, contrast, saturation, sharpness, noise reduction, and blur; use the ↺ button next to a changed slider to reset it
 4. **Crop** — click **Crop** in the Transform panel, drag the handles to select a region (touch supported), then proceed to download
 5. **Transform** — rotate or flip the image using the buttons in the Transform panel
 6. **Resize** — enable resize, set target dimensions (px or %), and choose fit / stretch / crop mode

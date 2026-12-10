@@ -21,9 +21,23 @@ input[type='range'],
   cursor: pointer;
 }
 
-/* Custom slider styling */
+/* Touch screens: every control is at least 44px tall */
+@media (pointer: coarse) {
+  button,
+  select,
+  input:not([type='range']) {
+    min-height: 44px;
+  }
+
+  button {
+    min-width: 44px;
+  }
+}
+
+/* Custom slider styling. The input is taller than its track so it is easy to
+   hit. */
 input[type='range'] {
-  @apply w-full h-1.5 rounded-full appearance-none cursor-pointer;
+  @apply block w-full h-7 -mb-1 coarse:h-11 coarse:mb-0 rounded-full appearance-none cursor-pointer;
   background: transparent;
 }
 

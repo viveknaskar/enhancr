@@ -50,7 +50,7 @@ export function ExportFields({
           <label htmlFor={bgColorId} className="text-sm text-slate-300 mb-2 block">
             Background Color
           </label>
-          <div className="flex items-center gap-3 bg-black/20 border border-white/10 rounded-xl px-3 py-2">
+          <div className="flex items-center gap-3 bg-black/20 border border-white/10 rounded-xl px-3 py-2 coarse:py-0">
             <input
               id={bgColorId}
               type="color"
@@ -78,15 +78,15 @@ export function ExportFields({
 
       <div>
         <p className="text-sm text-slate-300 mb-2">File Name</p>
-        <div className="flex items-center gap-2 bg-black/20 border border-white/10 rounded-xl px-3 py-2 focus-within:border-violet-500/60 transition-colors">
+        <div className="flex items-center gap-2 bg-black/20 border border-white/10 rounded-xl px-3 py-2 coarse:py-0 focus-within:border-violet-400 transition-colors">
           <input
             type="text"
             value={fileName}
             onChange={(e) => onFileNameChange(e.target.value)}
             placeholder={fileNamePlaceholder}
-            className="flex-1 bg-transparent text-sm text-slate-200 placeholder-slate-500 outline-none"
+            className="flex-1 bg-transparent text-sm text-slate-200 placeholder-slate-400 outline-none"
           />
-          <span className="text-xs text-slate-500 shrink-0">.{extension}</span>
+          <span className="text-xs text-slate-400 shrink-0">.{extension}</span>
         </div>
       </div>
     </div>
