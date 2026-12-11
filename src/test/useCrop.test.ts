@@ -141,4 +141,52 @@ describe('useCrop', () => {
     // The visible left half of a mirrored image is the right half of the source.
     expect(result.current.crop).toEqual({ x: 0.5, y: 0, w: 0.5, h: 1 });
   });
+
+  describe('aspect ratio', () => {
+    const down = (x: number, y: number) => ({ clientX: x, clientY: y, preventDefault: () => {}, stopPropagation: () => {}, currentTarget: { setPointerCapture: () => {} } } as unknown as React.PointerEvent);
+    const move = (x: number, y: number) => ({ clientX: x, clientY: y } as unknown as React.PointerEvent);
+    const upright = { rotation: 0, flipH: false, flipV: false };
+
+    it('fits the selection to a chosen ratio in image pixels', () => {
+      const { result } = renderHook(() => useCrop());
+      act(() => result.current.setAspect(1, { w: 2000, h: 1000 }, upright));
+      expect(result.current.aspect).toBe(1);
+      expect(result.current.crop).toEqual({ x: 0.25, y: 0, w: 0.5, h: 1 });
+    });
+
+    it('fits the ratio the person sees on a turned image', () => {
+      const { result } = renderHook(() => useCrop());
+      // A 2000 × 1000 image turned a quarter shows as 1000 × 2000.
+      act(() => result.current.setAspect(1, { w: 1000, h: 2000 }, { rotation: 90, flipH: false, flipV: false }));
+      expect(result.current.crop).toEqual({ x: 0.25, y: 0, w: 0.5, h: 1 });
+    });
+
+    it('keeps the ratio while a handle is dragged', () => {
+      const { result } = renderHook(() => useCrop());
+      act(() => result.current.setAspect(1, { w: 1000, h: 1000 }, upright));
+      act(() => result.current.onHandlePointerDown('se', down(1000, 1000)));
+      act(() => result.current.onPointerMove(move(600, 900), { x: 0, y: 0, w: 1000, h: 1000 }));
+      expect(result.current.crop.w).toBeCloseTo(0.6);
+      expect(result.current.crop.h).toBeCloseTo(0.6);
+    });
+
+    it('drags freely again once the ratio is cleared, keeping the selection', () => {
+      const { result } = renderHook(() => useCrop());
+      act(() => result.current.setAspect(1, { w: 2000, h: 1000 }, upright));
+      act(() => result.current.setAspect(null, { w: 2000, h: 1000 }, upright));
+      expect(result.current.aspect).toBeNull();
+      expect(result.current.crop).toEqual({ x: 0.25, y: 0, w: 0.5, h: 1 });
+      act(() => result.current.onHandlePointerDown('e', down(750, 0)));
+      act(() => result.current.onPointerMove(move(900, 0), { x: 0, y: 0, w: 1000, h: 1000 }));
+      expect(result.current.crop.h).toBe(1);
+      expect(result.current.crop.w).toBeCloseTo(0.65);
+    });
+
+    it('clears the ratio when a new image resets the crop', () => {
+      const { result } = renderHook(() => useCrop());
+      act(() => result.current.setAspect(1, { w: 1000, h: 1000 }, upright));
+      act(() => result.current.resetCrop());
+      expect(result.current.aspect).toBeNull();
+    });
+  });
 });

@@ -3,6 +3,7 @@ import type { PointerEvent } from 'react';
 import { CropRect, CropHandle, DEFAULT_CROP } from '../types';
 import { CROP_MIN_SIZE } from '../constants';
 import { Orientation, cropFromView, cropToView } from '../lib/cropOrientation';
+import { fitAspect, lockAspect } from '../lib/cropAspect';
 
 export interface ImageBounds { x: number; y: number; w: number; h: number; }
 
@@ -14,6 +15,9 @@ export function useCrop() {
   const [cropMode, setCropMode] = useState(false);
   const [crop, setCropState] = useState<CropRect>(DEFAULT_CROP);
   const [isDragging, setIsDragging] = useState(false);
+  // Width over height in image pixels, or null for a free selection.
+  const [aspect, setAspectState] = useState<number | null>(null);
+  const aspectRef = useRef<number | null>(null);
 
   // Mirror of crop state in a ref so event handlers always see the latest value
   // without needing it as a useCallback dependency.
@@ -44,8 +48,22 @@ export function useCrop() {
     setCropMode(false);
   }, [setCrop]);
 
+  /**
+   * Lock the selection to a ratio, fitting it inside the current selection.
+   * `view` is the image's size as shown, after any quarter turn.
+   */
+  const setAspect = useCallback((ratio: number | null, view: { w: number; h: number }, orientation = UPRIGHT) => {
+    aspectRef.current = ratio;
+    setAspectState(ratio);
+    if (ratio === null) return;
+    const shown = cropToView(cropRef.current, orientation);
+    setCrop(cropFromView(fitAspect(shown, (ratio * view.h) / view.w), orientation));
+  }, [setCrop]);
+
   /** Reset crop selection and exit crop mode. Call on new image load and global reset. */
   const resetCrop = useCallback(() => {
+    aspectRef.current = null;
+    setAspectState(null);
     setCrop(DEFAULT_CROP);
     setCropMode(false);
   }, [setCrop]);
@@ -89,6 +107,12 @@ export function useCrop() {
       case 'se':   w += fdx; h += fdy; break;
     }
 
+    if (aspectRef.current !== null && dragging.current !== 'move') {
+      const k = (aspectRef.current * imageBounds.h) / imageBounds.w;
+      setCrop(cropFromView(lockAspect({ x, y, w, h }, s, dragging.current, k, CROP_MIN_SIZE), orientation));
+      return;
+    }
+
     // Enforce minimum size
     if (w < CROP_MIN_SIZE) w = CROP_MIN_SIZE;
     if (h < CROP_MIN_SIZE) h = CROP_MIN_SIZE;
@@ -108,5 +132,5 @@ export function useCrop() {
     setIsDragging(false);
   }, []);
 
-  return { cropMode, enterCropMode, applyCrop, cancelCrop, crop, resetCrop, restoreCrop, getCropBeforeEdit, onHandlePointerDown, onPointerMove, onPointerUp, isDragging };
+  return { cropMode, enterCropMode, aspect, setAspect, applyCrop, cancelCrop, crop, resetCrop, restoreCrop, getCropBeforeEdit, onHandlePointerDown, onPointerMove, onPointerUp, isDragging };
 }

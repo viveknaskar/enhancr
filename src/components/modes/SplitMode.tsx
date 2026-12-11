@@ -47,7 +47,7 @@ export function SplitMode({
 }: Props) {
   return (
     <Panel title="Split">
-      <p className={`${hint} mb-4`}>Cut the edited image into equal pieces, each downloaded as its own file.</p>
+      <p className={`${hint} mb-4`}>Cut the edited image into equal pieces, downloaded together as one ZIP file.</p>
       <div className="space-y-4">
         <div>
           <p className={fieldLabel}>Cut Into</p>

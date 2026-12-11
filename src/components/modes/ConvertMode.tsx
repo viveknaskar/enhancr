@@ -19,7 +19,7 @@ const FORMATS: ExportFormat[] = ['jpg', 'png', 'webp'];
 export function ConvertMode({ hasImage, sourceFormatLabel, outputFormatLabel, fileSize, estimatedSize, exportSettings }: Props) {
   return (
     <Panel title="Convert">
-      <p className={`${hint} mb-4`}>Choose a format and download a converted copy. Changes made in Edit are included.</p>
+      <p className={`${hint} mb-4`}>Choose a format and download a converted copy. Changes made in Edit are included, and the preview shows the converted file.</p>
       {hasImage && (
         <Summary rows={[
           { label: 'Original', value: sourceFormatLabel, detail: fileSize !== null ? formatBytes(fileSize) : undefined },

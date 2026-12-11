@@ -24,8 +24,8 @@ A browser-based image editor with four dedicated modes: Edit, Convert, Reduce, a
 |---|---|
 | **Edit** | Full editing suite — color adjustments, detail filters, crop, resize, rotate, and flip |
 | **Convert** | Convert an image to a different format (JPG, PNG, WebP), with an estimate of the new file size |
-| **Reduce** | Shrink file size by tuning format, quality, and dimensions together, with a before-and-after size comparison |
-| **Split** | Divide an image into equal pieces (columns, rows, or a grid) with individual downloads |
+| **Reduce** | Shrink file size by tuning format, quality, and dimensions together, with a before-and-after size comparison and a preview of the compressed result |
+| **Split** | Divide an image into equal pieces (columns, rows, or a grid), downloaded together as one ZIP file |
 
 ---
 
@@ -36,7 +36,7 @@ A browser-based image editor with four dedicated modes: Edit, Convert, Reduce, a
 | Color Adjustments | Brightness, Contrast, Saturation (0–200%), Sepia, Grayscale (0–100%) |
 | Detail | Sharpen, Noise Reduction, Blur |
 | Transform | Rotate 90° left/right, Flip horizontal/vertical |
-| Crop | Interactive crop box with 8 handles and rule-of-thirds grid, works on touch screens |
+| Crop | Interactive crop box with 8 handles and rule-of-thirds grid, aspect ratios (Original, 1:1, 4:5, 2:3, 9:16, 3:2, 16:9), works on touch screens |
 | Resize | Custom dimensions (px or %), Fit / Stretch / Fill modes, Keep Proportions lock |
 | Export | Format (Auto / JPG / PNG / WebP), JPEG quality, custom filename, background color |
 
@@ -65,12 +65,12 @@ Open http://localhost:5173 in your browser.
 1. **Upload** — drag and drop an image or click the upload zone (JPEG, PNG, WebP, GIF, AVIF, TIFF)
 2. **Pick a mode** — choose Edit, Convert, Reduce, or Split in the header
 3. **Edit** — move the sliders to tune brightness, contrast, saturation, sharpness, noise reduction, and blur; use the ↺ button next to a changed slider to reset it
-4. **Crop** — click **Crop…** in the Transform panel, drag the handles to select a region (touch supported), then click **Apply**
+4. **Crop** — click **Crop…** in the Transform panel, drag the handles to select a region (touch supported), optionally pick an **Aspect Ratio**, then click **Apply**
 5. **Transform** — rotate or flip the image using the buttons in the Transform panel
 6. **Resize** — enable resize, set target dimensions (px or %), and choose Fit, Stretch, or Fill
 7. **Convert** — switch to Convert mode, pick the target format, and download
-8. **Reduce** — switch to Reduce mode, adjust quality and dimensions to hit a smaller file size, then download
-9. **Split** — switch to Split mode, choose rows/columns, and download all pieces at once
+8. **Reduce** — switch to Reduce mode, adjust quality and dimensions to hit a smaller file size, then download; the preview shows the compressed result, and holding **Compare** shows full quality
+9. **Split** — switch to Split mode, choose rows/columns, and download all pieces in one ZIP file
 10. **Export** — choose format, set JPEG quality and background color if needed, enter a filename, then click **Download** in the header (for example **Download JPG**)
 
 > On mobile, use the **Transform / Color / Detail / Export** switch below the image to change panels.

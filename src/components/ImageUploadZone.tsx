@@ -14,11 +14,15 @@ type Dims = { w: number; h: number } | null;
 
 interface Props {
   selectedImage: string | null;
+  /** An image to show instead, already edited: the encoded file in Convert and Reduce. */
+  src: string | null;
   isDragging: boolean;
   isProcessing: boolean;
   showOriginal: boolean;
   mode: AppMode;
   setShowOriginal: (v: boolean) => void;
+  /** What holding Compare shows: the original in Edit, full quality in Convert and Reduce. */
+  compareLabel: string;
   edits: ImageEdits;
   background?: string;
   cropMode: boolean;
@@ -41,7 +45,7 @@ interface Props {
 }
 
 export function ImageUploadZone({
-  selectedImage, isDragging, isProcessing, showOriginal, mode, setShowOriginal,
+  selectedImage, src, isDragging, isProcessing, showOriginal, mode, setShowOriginal, compareLabel,
   edits, background, cropMode, crop, originalDimensions, outDims,
   isDraggingCrop, splitDirection, splitColumns, splitRows,
   onHandlePointerDown, onPointerMove, onPointerUp,
@@ -77,7 +81,7 @@ export function ImageUploadZone({
           <>
             {/* A margin wide enough that crop handles on the photo's edges stay reachable */}
             <div className="absolute inset-4 coarse:inset-6">
-                <ImagePreview src={selectedImage} edits={edits} background={background} />
+                <ImagePreview src={src ?? selectedImage} edits={edits} background={background} />
               {cropMode && originalDimensions && (
                 <CropOverlay
                   crop={crop}
@@ -134,7 +138,7 @@ export function ImageUploadZone({
               {' '}px
             </span>
           )}
-          {!isProcessing && !cropMode && mode === 'edit' && (
+          {!isProcessing && !cropMode && mode !== 'split' && (
             <button
               type="button"
               onPointerDown={() => setShowOriginal(true)}
@@ -145,9 +149,9 @@ export function ImageUploadZone({
               onKeyUp={() => setShowOriginal(false)}
               onBlur={() => setShowOriginal(false)}
               className="h-8 shrink-0 select-none rounded-lg bg-raised px-3 text-xs font-medium text-ink hover:bg-raised-hover lg:absolute lg:bottom-12 lg:right-3 lg:bg-[var(--chip)] lg:hover:bg-[var(--chip)] lg:hover:text-white"
-              aria-label={showOriginal ? 'Showing original' : 'Hold to compare original'}
+              aria-label={showOriginal ? `Showing ${compareLabel.toLowerCase()}` : `Hold to compare ${compareLabel.toLowerCase()}`}
             >
-              {showOriginal ? 'Original' : 'Compare'}
+              {showOriginal ? compareLabel : 'Compare'}
             </button>
           )}
         </div>

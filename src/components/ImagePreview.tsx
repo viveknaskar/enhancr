@@ -14,13 +14,15 @@ interface Props {
 
 export function ImagePreview({ src, edits, background }: Props) {
   const canvasRef = useRef<HTMLCanvasElement>(null);
-  const [image, setImage] = useState<HTMLImageElement | null>(null);
+  // The loaded image and the src it came from: until a new src loads, the canvas keeps its last frame.
+  const [loaded, setLoaded] = useState<{ src: string; img: HTMLImageElement } | null>(null);
+  const image = loaded?.src === src ? loaded.img : null;
   const [box, setBox] = useState({ w: 0, h: 0 });
 
   useEffect(() => {
     let current = true;
     const img = new Image();
-    img.onload = () => { if (current) setImage(img); };
+    img.onload = () => { if (current) setLoaded({ src, img }); };
     img.src = src;
     return () => { current = false; };
   }, [src]);

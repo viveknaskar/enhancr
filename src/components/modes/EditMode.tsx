@@ -3,12 +3,14 @@ import { ExportFormat, FILTER_DEFAULTS, FilterState } from '../../types';
 import { ExportFields, ExportSettings } from '../ExportFields';
 import { Panel } from '../Panel';
 import { ResizeControls, ResizeSettings } from '../ResizeControls';
+import { CROP_ASPECTS, CropAspect } from '../../lib/cropAspect';
 import { Segmented } from '../Segmented';
 import { SliderRow } from '../SliderRow';
 import { Switch } from '../Switch';
-import { hint, primaryButton, secondaryButton } from '../styles';
+import { field, fieldLabel, hint, primaryButton, secondaryButton } from '../styles';
 
 export type EditPanel = 'transform' | 'color' | 'detail' | 'export';
+
 type WithHistory = <T extends unknown[]>(fn: (...args: T) => void) => (...args: T) => void;
 
 interface Props {
@@ -22,7 +24,14 @@ interface Props {
     onToggleFlipH: () => void;
     onToggleFlipV: () => void;
   };
-  crop: { active: boolean; onEnter: () => void; onApply: () => void; onCancel: () => void };
+  crop: {
+    active: boolean;
+    aspect: CropAspect;
+    onAspectChange: (aspect: CropAspect) => void;
+    onEnter: () => void;
+    onApply: () => void;
+    onCancel: () => void;
+  };
   resize: ResizeSettings;
   filters: {
     values: FilterState;
@@ -72,6 +81,17 @@ export function EditMode({ panel, onPanelChange, transform, crop, resize, filter
           {crop.active ? (
             <div className="space-y-3">
               <p className={hint}>Drag the edges, corners, or box to choose what to keep.</p>
+              <div>
+                <label htmlFor="crop-aspect" className={fieldLabel}>Aspect Ratio</label>
+                <select
+                  id="crop-aspect"
+                  value={crop.aspect}
+                  onChange={(e) => crop.onAspectChange(e.target.value as CropAspect)}
+                  className={field}
+                >
+                  {CROP_ASPECTS.map(({ value, label }) => <option key={value} value={value}>{label}</option>)}
+                </select>
+              </div>
               <div className="grid grid-cols-2 gap-2">
                 <button type="button" onClick={crop.onCancel} className={secondaryButton}>Cancel</button>
                 <button type="button" onClick={crop.onApply} className={primaryButton}>Apply</button>

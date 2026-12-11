@@ -41,7 +41,7 @@ export function ReduceMode({
   return (
     <div className="space-y-3">
       <Panel title="Reduce">
-        <p className={`${hint} mb-4`}>Make the file smaller by resizing, lowering quality, or changing format.</p>
+        <p className={`${hint} mb-4`}>Make the file smaller by resizing, lowering quality, or changing format. The preview shows the reduced file; hold Compare to see full quality.</p>
         {hasImage && (
           <Summary rows={[
             { label: 'Original', value: `${dims(originalDimensions)} ${sourceFormatLabel}`, detail: fileSize !== null ? formatBytes(fileSize) : undefined },

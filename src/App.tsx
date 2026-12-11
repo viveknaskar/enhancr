@@ -12,6 +12,9 @@ import { useTransform } from './hooks/useTransform';
 import { useResize } from './hooks/useResize';
 import { useExport } from './hooks/useExport';
 import { useCrop } from './hooks/useCrop';
+import { useEncodedPreview } from './hooks/useEncodedPreview';
+import { zipFiles } from './lib/zip';
+import { CROP_ASPECTS, CropAspect } from './lib/cropAspect';
 import { ImageUploadZone } from './components/ImageUploadZone';
 import { ActionBar } from './components/ActionBar';
 import { Segmented } from './components/Segmented';
@@ -35,9 +38,6 @@ const MODES: { value: AppMode; label: string }[] = [
 
 const UNSUPPORTED_MESSAGE = 'Enhancr opens PNG, JPG, WebP, GIF, AVIF, and TIFF images.';
 
-/** Wait for a pause in changes before re-encoding to estimate the file size. */
-const ESTIMATE_DELAY_MS = 400;
-
 /** Keys typed into these belong to the field, including its own undo. */
 function isTextEntry(target: EventTarget | null) {
   if (!(target instanceof HTMLElement)) return false;
@@ -57,7 +57,7 @@ function App() {
   const [mode, setMode] = useState<AppMode>('edit');
   const [editPanel, setEditPanel] = useState<EditPanel>('transform');
   const [fileSize, setFileSize] = useState<number | null>(null);
-  const [estimatedSize, setEstimatedSize] = useState<number | null>(null);
+  const [cropAspect, setCropAspect] = useState<CropAspect>('free');
   const [showOriginal, setShowOriginal] = useState(false);
   const [splitDirection, setSplitDirection] = useState<SplitDirection>('grid');
   const [splitColumns, setSplitColumns] = useState(2);
@@ -169,10 +169,11 @@ function App() {
 
   // Compare shows the untouched image; the crop tool needs the whole image to select from.
   const previewEdits = useMemo((): ImageEdits => {
-    if (showOriginal) return NO_EDITS;
+    // Outside Edit, Compare shows the edited image at full quality.
+    if (showOriginal && mode === 'edit') return NO_EDITS;
     if (cropTool.cropMode) return { ...edits, crop: DEFAULT_CROP, resize: NO_RESIZE };
     return edits;
-  }, [edits, showOriginal, cropTool.cropMode]);
+  }, [edits, showOriginal, mode, cropTool.cropMode]);
 
   const showBgColor = outputMime === 'image/jpeg';
   const showQuality = outputMime === 'image/jpeg' || outputMime === 'image/webp';
@@ -197,6 +198,7 @@ function App() {
     transform.reset();
     filters.reset();
     cropTool.resetCrop();
+    setCropAspect('free');
     history.clear();
 
     const reader = new FileReader();
@@ -295,6 +297,8 @@ function App() {
     setIsProcessing(true);
     try {
       const canvas = await renderProcessedCanvas();
+      const base = exportSettings.fileName.trim() || 'split-image';
+      const pieces: { name: string; data: Uint8Array }[] = [];
       for (let row = 0; row < rows; row += 1) {
         for (let col = 0; col < cols; col += 1) {
           const sx = Math.round((col * canvas.width) / cols);
@@ -306,9 +310,12 @@ function App() {
           if (!ctx) throw new Error('The browser couldn’t prepare the pieces. Try a smaller image or reload the page.');
           ctx.drawImage(canvas, sx, sy, piece.width, piece.height, 0, 0, piece.width, piece.height);
           const suffix = rows > 1 && cols > 1 ? `r${row + 1}-c${col + 1}` : rows > 1 ? `part-${row + 1}` : `part-${col + 1}`;
-          save(await toBlob(piece), `${exportSettings.fileName.trim() || 'split-image'}-${suffix}.${extension}`);
+          const blob = await toBlob(piece);
+          pieces.push({ name: `${base}-${suffix}.${extension}`, data: new Uint8Array(await blob.arrayBuffer()) });
         }
       }
+      // One ZIP, since browsers block or ask about a page that starts many downloads.
+      save(new Blob([zipFiles(pieces)], { type: 'application/zip' }), `${base}.zip`);
     } catch (error) {
       toast.error(error instanceof Error ? error.message : 'The image couldn’t be split. Try again.');
     } finally {
@@ -316,20 +323,14 @@ function App() {
     }
   };
 
-  // Convert and Reduce show what the file will weigh, so encode it in the background.
-  const showsSize = selectedImage !== null && (mode === 'convert' || mode === 'reduce');
-  useEffect(() => {
-    setEstimatedSize(null);
-    if (!showsSize) return;
-    let current = true;
-    const timer = window.setTimeout(() => {
-      renderProcessedCanvas()
-        .then((canvas) => new Promise<Blob | null>((resolve) => canvas.toBlob(resolve, outputMime, quality)))
-        .then((blob) => { if (current && blob) setEstimatedSize(blob.size); })
-        .catch(() => { /* Leave the estimate pending; a download reports any error. */ });
-    }, ESTIMATE_DELAY_MS);
-    return () => { current = false; window.clearTimeout(timer); };
-  }, [showsSize, renderProcessedCanvas, outputMime, quality]);
+  // Convert and Reduce encode the image in the background to show its size and quality.
+  const encoded = useEncodedPreview({
+    enabled: selectedImage !== null && (mode === 'convert' || mode === 'reduce'),
+    render: renderProcessedCanvas,
+    mime: outputMime,
+    quality,
+  });
+  const showEncoded = encoded.url !== null && !showOriginal && (mode === 'convert' || mode === 'reduce');
 
   // ── Mode switching ─────────────────────────────────────────────────────────
 
@@ -417,8 +418,10 @@ function App() {
             showOriginal={showOriginal}
             mode={mode}
             setShowOriginal={setShowOriginal}
-            edits={previewEdits}
-            background={showOriginal ? undefined : background}
+            compareLabel={mode === 'edit' ? 'Original' : 'Full Quality'}
+            src={showEncoded ? encoded.url : null}
+            edits={showEncoded ? NO_EDITS : previewEdits}
+            background={showEncoded || (showOriginal && mode === 'edit') ? undefined : background}
             cropMode={cropTool.cropMode}
             crop={cropToView(cropTool.crop, transform)}
             originalDimensions={resize.originalDimensions}
@@ -454,6 +457,17 @@ function App() {
               }}
               crop={{
                 active: cropTool.cropMode,
+                aspect: cropTool.aspect === null ? 'free' : cropAspect,
+                onAspectChange: (choice) => {
+                  const dims = resize.originalDimensions;
+                  if (!dims) return;
+                  const turned = transform.rotation % 180 !== 0;
+                  const view = turned ? { w: dims.h, h: dims.w } : dims;
+                  const preset = CROP_ASPECTS.find((a) => a.value === choice);
+                  const ratio = choice === 'original' ? view.w / view.h : preset?.ratio ?? null;
+                  setCropAspect(choice);
+                  cropTool.setAspect(ratio, view, transform);
+                },
                 onEnter: cropTool.enterCropMode,
                 onApply: applyCropWithHistory,
                 onCancel: cropTool.cancelCrop,
@@ -476,7 +490,7 @@ function App() {
               sourceFormatLabel={sourceFormatLabel}
               outputFormatLabel={outputFormatLabel}
               fileSize={fileSize}
-              estimatedSize={estimatedSize}
+              estimatedSize={encoded.size}
               exportSettings={sharedExportSettings}
             />
           )}
@@ -489,7 +503,7 @@ function App() {
               originalDimensions={resize.originalDimensions}
               outDims={outDims}
               fileSize={fileSize}
-              estimatedSize={estimatedSize}
+              estimatedSize={encoded.size}
               resize={resizeSettings}
               exportSettings={sharedExportSettings}
               withHistory={withHistory}
