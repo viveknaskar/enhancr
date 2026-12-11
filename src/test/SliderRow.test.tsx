@@ -107,4 +107,18 @@ describe('SliderRow', () => {
       expect(onEditStart).toHaveBeenCalledTimes(1);
     });
   });
+
+  it('fills the track from the default value to the current value', () => {
+    render(<SliderRow label="Brightness" value={150} displayValue="150%" min={0} max={200} defaultValue={100} onChange={() => {}} />);
+    const fill = screen.getByTestId('slider-fill');
+    expect(fill.style.left).toBe('50%');
+    expect(fill.style.width).toBe('25%');
+  });
+
+  it('fills leftward when the value is below the default', () => {
+    render(<SliderRow label="Brightness" value={50} displayValue="50%" min={0} max={200} defaultValue={100} onChange={() => {}} />);
+    const fill = screen.getByTestId('slider-fill');
+    expect(fill.style.left).toBe('25%');
+    expect(fill.style.width).toBe('25%');
+  });
 });

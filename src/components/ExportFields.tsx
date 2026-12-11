@@ -1,92 +1,92 @@
 import { ExportFormat, FILTER_DEFAULTS } from '../types';
+import { Segmented } from './Segmented';
 import { SliderRow } from './SliderRow';
+import { field, fieldLabel } from './styles';
 
-interface Props {
-  formats: ExportFormat[];
+/** Export settings shared by every mode. */
+export interface ExportSettings {
   format: ExportFormat;
-  onFormatChange: (fmt: ExportFormat) => void;
-  showBgColor: boolean;
   bgColor: string;
-  bgColorId: string;
-  onBgColorChange: (color: string) => void;
+  fileName: string;
+  extension: string;
+  showBgColor: boolean;
   showQuality: boolean;
   quality: number;
+  onFormatChange: (fmt: ExportFormat) => void;
+  onBgColorChange: (color: string) => void;
+  onFileNameChange: (name: string) => void;
   onQualityChange: (v: number) => void;
   onQualityEditStart: () => void;
-  fileName: string;
-  fileNamePlaceholder?: string;
-  onFileNameChange: (name: string) => void;
-  extension: string;
 }
 
-export function ExportFields({
-  formats, format, onFormatChange,
-  showBgColor, bgColor, bgColorId, onBgColorChange,
-  showQuality, quality, onQualityChange, onQualityEditStart,
-  fileName, fileNamePlaceholder = 'image', onFileNameChange,
-  extension,
-}: Props) {
+const FORMAT_LABEL: Record<ExportFormat, string> = { auto: 'Auto', jpg: 'JPG', png: 'PNG', webp: 'WebP' };
+
+interface Props {
+  /** Prefix for element ids, unique to the mode showing these fields. */
+  idPrefix: string;
+  formats: ExportFormat[];
+  settings: ExportSettings;
+  fileNamePlaceholder: string;
+}
+
+export function ExportFields({ idPrefix, formats, settings, fileNamePlaceholder }: Props) {
   return (
     <div className="space-y-4">
       <div>
-        <p className="text-sm text-slate-300 mb-2">Format</p>
-        <div className="flex gap-2">
-          {formats.map((fmt) => (
-            <button
-              key={fmt}
-              onClick={() => onFormatChange(fmt)}
-              className={`flex-1 py-2 text-xs rounded-lg uppercase font-medium transition-colors ${
-                format === fmt ? 'bg-violet-600 text-white' : 'bg-white/5 text-slate-400 hover:bg-white/10'
-              }`}
-            >
-              {fmt}
-            </button>
-          ))}
-        </div>
+        <p className={fieldLabel} id={`${idPrefix}-format`}>Format</p>
+        <Segmented
+          label="Format"
+          options={formats.map((value) => ({ value, label: FORMAT_LABEL[value] }))}
+          value={settings.format}
+          onChange={settings.onFormatChange}
+        />
+        {settings.format === 'auto' && (
+          <p className="mt-1.5 text-xs text-ink-2">Auto keeps transparency as PNG and saves photos as JPG.</p>
+        )}
       </div>
 
-      {showBgColor && (
+      {settings.showBgColor && (
         <div>
-          <label htmlFor={bgColorId} className="text-sm text-slate-300 mb-2 block">
-            Background Color
-          </label>
-          <div className="flex items-center gap-3 bg-black/20 border border-white/10 rounded-xl px-3 py-2 coarse:py-0">
+          <label htmlFor={`${idPrefix}-bg-color`} className={fieldLabel}>Background Color</label>
+          <div className="flex h-9 items-center gap-3 rounded-lg border border-line bg-field px-2 coarse:h-11">
             <input
-              id={bgColorId}
+              id={`${idPrefix}-bg-color`}
               type="color"
-              value={bgColor}
-              onChange={(e) => onBgColorChange(e.target.value)}
-              className="w-7 h-7 rounded cursor-pointer border-0 bg-transparent p-0"
+              value={settings.bgColor}
+              onChange={(e) => settings.onBgColorChange(e.target.value)}
+              className="h-6 w-6 cursor-pointer rounded border-0 bg-transparent p-0"
             />
-            <span className="text-sm text-slate-300 font-mono" aria-hidden="true">{bgColor}</span>
+            <span className="font-mono text-sm text-ink-2" aria-hidden="true">{settings.bgColor}</span>
           </div>
         </div>
       )}
 
-      {showQuality && (
+      {settings.showQuality && (
         <SliderRow
           label="Quality"
-          value={quality}
-          displayValue={`${quality}%`}
+          value={settings.quality}
+          displayValue={`${settings.quality}%`}
           min={1}
           max={100}
           defaultValue={FILTER_DEFAULTS.quality}
-          onChange={onQualityChange}
-          onEditStart={onQualityEditStart}
+          onChange={settings.onQualityChange}
+          onEditStart={settings.onQualityEditStart}
         />
       )}
 
       <div>
-        <p className="text-sm text-slate-300 mb-2">File Name</p>
-        <div className="flex items-center gap-2 bg-black/20 border border-white/10 rounded-xl px-3 py-2 coarse:py-0 focus-within:border-violet-400 transition-colors">
+        <label htmlFor={`${idPrefix}-file-name`} className={fieldLabel}>File Name</label>
+        <div className="flex items-center rounded-lg border border-line bg-field pr-3 transition-colors focus-within:border-accent">
           <input
+            id={`${idPrefix}-file-name`}
             type="text"
-            value={fileName}
-            onChange={(e) => onFileNameChange(e.target.value)}
+            value={settings.fileName}
+            onChange={(e) => settings.onFileNameChange(e.target.value)}
             placeholder={fileNamePlaceholder}
-            className="flex-1 bg-transparent text-sm text-slate-200 placeholder-slate-400 outline-none"
+            spellCheck={false}
+            className={`${field} border-0 bg-transparent focus:border-0`}
           />
-          <span className="text-xs text-slate-400 shrink-0">.{extension}</span>
+          <span className="shrink-0 text-sm text-ink-2">.{settings.extension}</span>
         </div>
       </div>
     </div>

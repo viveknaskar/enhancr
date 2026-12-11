@@ -22,10 +22,10 @@ A browser-based image editor with four dedicated modes: Edit, Convert, Reduce, a
 
 | Mode | What it does |
 |---|---|
-| **Edit** | Full editing suite — color adjustments, enhancement filters, crop, resize, rotate, and flip |
-| **Convert** | Convert an image to a different format (JPG, PNG, WebP) with one click |
-| **Reduce** | Shrink file size by tuning format, quality, and dimensions together |
-| **Split** | Divide an image into equal pieces (vertical, horizontal, or grid) with individual downloads |
+| **Edit** | Full editing suite — color adjustments, detail filters, crop, resize, rotate, and flip |
+| **Convert** | Convert an image to a different format (JPG, PNG, WebP), with an estimate of the new file size |
+| **Reduce** | Shrink file size by tuning format, quality, and dimensions together, with a before-and-after size comparison |
+| **Split** | Divide an image into equal pieces (columns, rows, or a grid) with individual downloads |
 
 ---
 
@@ -34,18 +34,19 @@ A browser-based image editor with four dedicated modes: Edit, Convert, Reduce, a
 | Category | Controls |
 |---|---|
 | Color Adjustments | Brightness, Contrast, Saturation (0–200%), Sepia, Grayscale (0–100%) |
-| Enhancement | Sharpen, Noise Reduction, Blur |
+| Detail | Sharpen, Noise Reduction, Blur |
 | Transform | Rotate 90° left/right, Flip horizontal/vertical |
 | Crop | Interactive crop box with 8 handles and rule-of-thirds grid, works on touch screens |
-| Resize | Custom dimensions (px or %), fit / stretch / crop modes, aspect ratio lock |
+| Resize | Custom dimensions (px or %), Fit / Stretch / Fill modes, Keep Proportions lock |
 | Export | Format (Auto / JPG / PNG / WebP), JPEG quality, custom filename, background color |
 
 - **Real-time preview** — filters, transforms, and crop overlay update instantly
 - **Visual crop tool** — drag the crop box to position, drag handles to resize; the area outside the selection is dimmed and a live pixel-dimension label updates as you adjust
 - **Touch & mobile support** — all crop handles and drag interactions work on touchscreens using pointer events
-- **Mobile tabbed layout** — on small screens the adjustment panels switch to a tab bar (Transform / Colors / Enhancement) so the image and controls are both visible without scrolling
+- **Mobile layout** — on small screens the image stays pinned at the top, a Transform / Color / Detail / Export switch picks one panel at a time, and Undo, Redo, and Download sit in a bar at the bottom within reach of a thumb
 - **Per-control reset** — a ↺ button appears next to any slider you change and resets just that control back to its default, without affecting anything else
 - **Undo / Redo** — step back and forward through your edit history (Ctrl/Cmd+Z, Ctrl/Cmd+Shift+Z)
+- **Preview matches the download** — the preview and the export share one renderer; in browsers whose canvas ignores CSS filters, the same filters are applied in pixel code, off the main thread for full-size exports
 - **Noise reduction off the main thread** — runs in a Web Worker so the UI never freezes
 - **Smart export format** — PNG/WebP/GIF/AVIF/TIFF inputs export as PNG (preserves transparency); JPEG inputs export as JPEG with adjustable quality
 - **Drag and drop** — drop an image anywhere in the upload zone, or click to browse
@@ -62,17 +63,17 @@ Open http://localhost:5173 in your browser.
 ## Usage
 
 1. **Upload** — drag and drop an image or click the upload zone (JPEG, PNG, WebP, GIF, AVIF, TIFF)
-2. **Pick a mode** — choose Edit, Convert, Reduce, or Split from the tab bar below the header
+2. **Pick a mode** — choose Edit, Convert, Reduce, or Split in the header
 3. **Edit** — move the sliders to tune brightness, contrast, saturation, sharpness, noise reduction, and blur; use the ↺ button next to a changed slider to reset it
-4. **Crop** — click **Crop** in the Transform panel, drag the handles to select a region (touch supported), then proceed to download
+4. **Crop** — click **Crop…** in the Transform panel, drag the handles to select a region (touch supported), then click **Apply**
 5. **Transform** — rotate or flip the image using the buttons in the Transform panel
-6. **Resize** — enable resize, set target dimensions (px or %), and choose fit / stretch / crop mode
+6. **Resize** — enable resize, set target dimensions (px or %), and choose Fit, Stretch, or Fill
 7. **Convert** — switch to Convert mode, pick the target format, and download
 8. **Reduce** — switch to Reduce mode, adjust quality and dimensions to hit a smaller file size, then download
 9. **Split** — switch to Split mode, choose rows/columns, and download all pieces at once
-10. **Export** — choose format, set JPEG quality and background color if needed, enter a filename, then click **Download Image**
+10. **Export** — choose format, set JPEG quality and background color if needed, enter a filename, then click **Download** in the header (for example **Download JPG**)
 
-> On mobile, use the **Transform / Colors / Enhancement** tab bar below the image to switch between panels.
+> On mobile, use the **Transform / Color / Detail / Export** switch below the image to change panels.
 
 ## Tech Stack
 

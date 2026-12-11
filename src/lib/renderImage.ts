@@ -13,10 +13,17 @@ export interface ImageEdits {
 }
 
 interface RenderOptions {
-  /** Fill behind the image, for formats without transparency. */
-  background?: string;
   /** Scale the result down to fit this box. Used by the preview. */
   maxSize?: Size;
+}
+
+export interface Rendered {
+  ctx: CanvasRenderingContext2D;
+  /**
+   * Filters still to apply with pixel code, because this browser's canvas
+   * ignores `ctx.filter`. Blur is already scaled to the canvas. Null when done.
+   */
+  pendingFilters: FilterState | null;
 }
 
 /** Work out which part of the source to draw, and at what size. */
@@ -60,23 +67,52 @@ export function layoutImage(source: Size, { crop, resize, rotation }: Pick<Image
   return { src, out, canvas };
 }
 
-/** Safari may lack canvas filters; callers can fall back to CSS for on-screen use. */
-export function supportsCanvasFilter(ctx: CanvasRenderingContext2D): boolean {
-  return 'filter' in ctx;
+let canvasFiltersCache: boolean | undefined;
+
+/**
+ * Whether this browser's canvas applies `ctx.filter`. Some Safari versions
+ * expose the property but ignore it, so check by drawing rather than by name.
+ */
+export function canvasFiltersWork(): boolean {
+  if (canvasFiltersCache !== undefined) return canvasFiltersCache;
+  const source = document.createElement('canvas');
+  source.width = source.height = 1;
+  const target = document.createElement('canvas');
+  target.width = target.height = 1;
+  const sctx = source.getContext('2d');
+  const tctx = target.getContext('2d', { willReadFrequently: true });
+  if (!sctx || !tctx) return false;
+  sctx.fillStyle = '#fff';
+  sctx.fillRect(0, 0, 1, 1);
+  tctx.filter = 'brightness(0)';
+  tctx.drawImage(source, 0, 0);
+  canvasFiltersCache = tctx.getImageData(0, 0, 1, 1).data[0] < 128;
+  return canvasFiltersCache;
+}
+
+/** Paint a background behind what is already drawn, for formats without transparency. */
+export function fillBackground(ctx: CanvasRenderingContext2D, color: string | undefined) {
+  if (!color) return;
+  ctx.save();
+  ctx.globalCompositeOperation = 'destination-over';
+  ctx.fillStyle = color;
+  ctx.fillRect(0, 0, ctx.canvas.width, ctx.canvas.height);
+  ctx.restore();
 }
 
 /**
  * Draw the edited image. The preview and the export both go through here, so
- * they can't drift apart. Noise reduction is a separate, slower pass.
+ * they can't drift apart. Noise reduction, pixel filters for browsers that
+ * need them, and the background are separate steps the caller finishes.
  * Returns null when the browser can't provide a 2D context.
  */
 export function renderImage(
   canvas: HTMLCanvasElement,
   img: HTMLImageElement,
   edits: ImageEdits,
-  { background, maxSize }: RenderOptions = {},
-): CanvasRenderingContext2D | null {
-  const ctx = canvas.getContext('2d');
+  { maxSize }: RenderOptions = {},
+): Rendered | null {
+  const ctx = canvas.getContext('2d', { willReadFrequently: true });
   if (!ctx) return null;
 
   const { src, out, canvas: full } = layoutImage({ w: img.naturalWidth, h: img.naturalHeight }, edits);
@@ -86,18 +122,16 @@ export function renderImage(
   canvas.width = Math.max(1, Math.round(full.w * scale));
   canvas.height = Math.max(1, Math.round(full.h * scale));
 
-  if (background) {
-    ctx.fillStyle = background;
-    ctx.fillRect(0, 0, canvas.width, canvas.height);
-  }
+  // Blur is measured in output pixels, so it shrinks along with a scaled-down preview.
+  const filters = { ...edits.filters, blur: edits.filters.blur * scale };
+  const useCanvasFilter = canvasFiltersWork();
 
   ctx.save();
   ctx.translate(canvas.width / 2, canvas.height / 2);
   ctx.rotate((edits.rotation * Math.PI) / 180);
   ctx.scale(edits.flipH ? -1 : 1, edits.flipV ? -1 : 1);
-  // Blur is measured in output pixels, so it shrinks along with a scaled-down preview.
-  ctx.filter = buildFilterString({ ...edits.filters, blur: edits.filters.blur * scale });
+  if (useCanvasFilter) ctx.filter = buildFilterString(filters);
   ctx.drawImage(img, src.x, src.y, src.w, src.h, -w / 2, -h / 2, w, h);
   ctx.restore();
-  return ctx;
+  return { ctx, pendingFilters: useCanvasFilter ? null : filters };
 }

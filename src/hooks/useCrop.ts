@@ -28,10 +28,10 @@ export function useCrop() {
   }, []);
 
   const enterCropMode = useCallback(() => {
+    // Start from the current crop, so entering and applying changes nothing.
     cropBeforeEditRef.current = cropRef.current;
-    setCrop(DEFAULT_CROP);
     setCropMode(true);
-  }, [setCrop]);
+  }, []);
 
   /** Keep the current selection and exit crop mode. */
   const applyCrop = useCallback(() => {

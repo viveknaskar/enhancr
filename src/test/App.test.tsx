@@ -1,5 +1,5 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
-import { render, screen, fireEvent, waitFor } from '@testing-library/react';
+import { render, screen, fireEvent, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import App from '../App';
 
@@ -33,7 +33,7 @@ beforeEach(() => {
 describe('App — initial render', () => {
   it('renders the upload area with helper text', () => {
     render(<App />);
-    expect(screen.getByText('Drop your image here')).toBeInTheDocument();
+    expect(screen.getByText('Drop an image here')).toBeInTheDocument();
     expect(screen.getByText(/PNG, JPG, WebP/i)).toBeInTheDocument();
   });
 
@@ -44,7 +44,7 @@ describe('App — initial render', () => {
 
   it('download button is disabled before any image is loaded', () => {
     render(<App />);
-    expect(screen.getByRole('button', { name: /download image/i })).toBeDisabled();
+    expect(screen.getByRole('button', { name: /^download/i })).toBeDisabled();
   });
 });
 
@@ -62,7 +62,7 @@ describe('App — file upload', () => {
     const input = document.querySelector('input[type="file"]') as HTMLInputElement;
     await userEvent.upload(input, makeImageFile());
     await waitFor(() =>
-      expect(screen.getByRole('button', { name: /download image/i })).not.toBeDisabled()
+      expect(screen.getByRole('button', { name: /^download/i })).not.toBeDisabled()
     );
   });
 
@@ -71,7 +71,7 @@ describe('App — file upload', () => {
     const input = document.querySelector('input[type="file"]') as HTMLInputElement;
     const bigFile = makeImageFile('huge.jpg', 'image/jpeg', 26 * 1024 * 1024);
     await userEvent.upload(input, bigFile);
-    expect(toast.error).toHaveBeenCalledWith(expect.stringMatching(/too large/i));
+    expect(toast.error).toHaveBeenCalledWith(expect.stringMatching(/25 MB/));
     expect(screen.queryByText('Replace image')).not.toBeInTheDocument();
   });
 });
@@ -79,7 +79,7 @@ describe('App — file upload', () => {
 describe('App — drag and drop', () => {
   it('accepts a dropped image file', async () => {
     render(<App />);
-    const dropZone = screen.getByText('Drop your image here').closest('div')!;
+    const dropZone = screen.getByText('Drop an image here').closest('div')!;
     fireEvent.dragOver(dropZone, { dataTransfer: { files: [] } });
     const file = makeImageFile('drop.png', 'image/png');
     fireEvent.drop(dropZone, { dataTransfer: { files: [file] } });
@@ -88,7 +88,7 @@ describe('App — drag and drop', () => {
 
   it('ignores dropped non-image files', async () => {
     render(<App />);
-    const dropZone = screen.getByText('Drop your image here').closest('div')!;
+    const dropZone = screen.getByText('Drop an image here').closest('div')!;
     const textFile = new File(['hello'], 'notes.txt', { type: 'text/plain' });
     fireEvent.drop(dropZone, { dataTransfer: { files: [textFile] } });
     await new Promise((r) => setTimeout(r, 50));
@@ -97,25 +97,24 @@ describe('App — drag and drop', () => {
 });
 
 describe('App — reset', () => {
-  it('Reset button is always visible', () => {
+  it('Reset Edits is available in Edit', () => {
     render(<App />);
-    expect(screen.getByRole('button', { name: 'Reset' })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Reset Edits' })).toBeInTheDocument();
   });
 });
 
 describe('App — mobile tab bar', () => {
-  it('renders the three tab buttons', () => {
+  it('renders the four panel buttons', () => {
     render(<App />);
-    expect(screen.getByRole('button', { name: /transform/i })).toBeInTheDocument();
-    expect(screen.getByRole('button', { name: /colors/i })).toBeInTheDocument();
-    expect(screen.getByRole('button', { name: /enhancement/i })).toBeInTheDocument();
+    const panels = screen.getByRole('group', { name: 'Panel' });
+    expect(within(panels).getAllByRole('button').map((b) => b.textContent)).toEqual(['Transform', 'Color', 'Detail', 'Export']);
   });
 
   it('switches active tab on click', async () => {
     render(<App />);
-    const colorsTab = screen.getByRole('button', { name: /colors/i });
-    await userEvent.click(colorsTab);
-    expect(colorsTab).toHaveClass('bg-violet-600');
+    const colorTab = within(screen.getByRole('group', { name: 'Panel' })).getByRole('button', { name: 'Color' });
+    await userEvent.click(colorTab);
+    expect(colorTab).toHaveAttribute('aria-pressed', 'true');
   });
 });
 
@@ -131,7 +130,7 @@ describe('App — convert mode', () => {
   it('switches to convert mode and hides editing sections', async () => {
     render(<App />);
     await userEvent.click(screen.getByRole('button', { name: 'Convert' }));
-    expect(screen.getByText(/Choose a target format and download a converted copy/i)).toBeInTheDocument();
+    expect(screen.getByText(/Choose a format and download a converted copy/i)).toBeInTheDocument();
     expect(screen.queryByText('Transform')).not.toBeInTheDocument();
     expect(screen.queryByText('Color Adjustments')).not.toBeInTheDocument();
   });
@@ -141,8 +140,8 @@ describe('App — reduce mode', () => {
   it('switches to reduce mode and shows the reduction panel', async () => {
     render(<App />);
     await userEvent.click(screen.getByRole('button', { name: 'Reduce' }));
-    expect(screen.getByText(/Reduce file size by resizing the image/i)).toBeInTheDocument();
-    expect(screen.getByRole('button', { name: /reduce image/i })).toBeInTheDocument();
+    expect(screen.getByText(/Make the file smaller/i)).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: /^download/i })).toBeInTheDocument();
     expect(screen.queryByText('Transform')).not.toBeInTheDocument();
   });
 });
@@ -151,8 +150,8 @@ describe('App — split mode', () => {
   it('switches to split mode and shows the split panel', async () => {
     render(<App />);
     await userEvent.click(screen.getByRole('button', { name: 'Split' }));
-    expect(screen.getByText(/Split the current processed image into equal/i)).toBeInTheDocument();
-    expect(screen.getByRole('button', { name: /split image/i })).toBeInTheDocument();
+    expect(screen.getByText(/Cut the edited image into equal pieces/i)).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: /download 4 pieces/i })).toBeInTheDocument();
     expect(screen.queryByText('Transform')).not.toBeInTheDocument();
   });
 });

@@ -2,23 +2,77 @@
 @tailwind components;
 @tailwind utilities;
 
+/*
+  Tokens. Surfaces are neutral grays so they don't tint how people judge a
+  photo's color. The accent and slider colors come from the logo.
+*/
+:root {
+  color-scheme: dark;
+  --canvas: #0e0f11;
+  --panel: #17181b;
+  --field: #111214;
+  --raised: #26282c;
+  --raised-hover: #303237;
+  --selected: #44474e;
+  --line: #2e3035;
+  --ink: #f2f3f5;
+  --ink-2: #a6aab2;
+  --ink-3: #6e727b;
+  --accent: #67e8f9;
+  --accent-hover: #a5f3fc;
+  --accent-ink: #0e0f11;
+  --warm-from: #f59e0b;
+  --warm-to: #fb7185;
+  --cool-from: #67e8f9;
+  --cool-to: #22c55e;
+  --chip: rgba(14, 15, 17, 0.78);
+}
+
+@media (prefers-contrast: more) {
+  :root {
+    --line: #6e727b;
+    --raised: #2e3035;
+    --selected: #5a5e66;
+    --ink-2: #d0d3d9;
+    --ink-3: #9a9ea7;
+  }
+}
+
+@media (prefers-reduced-transparency: reduce) {
+  :root {
+    --chip: #0e0f11;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    transition: none !important;
+    animation-duration: 0.01ms !important;
+  }
+}
+
 body {
   cursor: default;
+  -webkit-font-smoothing: antialiased;
 }
 
 button,
 a,
 select,
 summary,
-input[type='button'],
-input[type='submit'],
-input[type='reset'],
 input[type='checkbox'],
 input[type='radio'],
 input[type='color'],
 input[type='range'],
 [role='button'] {
   cursor: pointer;
+}
+
+:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
 }
 
 /* Touch screens: every control is at least 44px tall */
@@ -34,49 +88,54 @@ input[type='range'],
   }
 }
 
-/* Custom slider styling. The input is taller than its track so it is easy to
-   hit. */
+/* Sliders. The input is taller than its track so it is easy to hit; the
+   visible track and fill are drawn behind it by SliderRow. */
 input[type='range'] {
-  @apply block w-full h-7 -mb-1 coarse:h-11 coarse:mb-0 rounded-full appearance-none cursor-pointer;
-  background: transparent;
+  @apply relative block w-full h-7 coarse:h-11 appearance-none bg-transparent;
+}
+
+input[type='range']:focus-visible {
+  outline: none;
 }
 
 input[type='range']::-webkit-slider-runnable-track {
-  @apply h-1.5 rounded-full;
-  background: rgba(255, 255, 255, 0.12);
+  height: 4px;
+  background: transparent;
+}
+
+input[type='range']::-moz-range-track {
+  height: 4px;
+  background: transparent;
 }
 
 input[type='range']::-webkit-slider-thumb {
   -webkit-appearance: none;
-  @apply w-4 h-4 rounded-full cursor-pointer;
-  margin-top: -5px;
-  background: linear-gradient(135deg, #a78bfa, #7c3aed);
-  box-shadow: 0 0 0 3px rgba(139, 92, 246, 0.25);
-  transition: box-shadow 0.15s ease;
-}
-
-input[type='range']::-webkit-slider-thumb:hover {
-  box-shadow: 0 0 0 5px rgba(139, 92, 246, 0.35);
-}
-
-input[type='range']::-moz-range-track {
-  @apply h-1.5 rounded-full;
-  background: rgba(255, 255, 255, 0.12);
+  width: 20px;
+  height: 20px;
+  margin-top: -8px;
+  border-radius: 9999px;
+  background: var(--ink);
+  box-shadow: 0 1px 3px rgba(0, 0, 0, 0.6);
 }
 
 input[type='range']::-moz-range-thumb {
-  @apply w-4 h-4 rounded-full border-0 cursor-pointer;
-  background: linear-gradient(135deg, #a78bfa, #7c3aed);
-  box-shadow: 0 0 0 3px rgba(139, 92, 246, 0.25);
+  width: 20px;
+  height: 20px;
+  border: 0;
+  border-radius: 9999px;
+  background: var(--ink);
+  box-shadow: 0 1px 3px rgba(0, 0, 0, 0.6);
 }
 
-/* Animated dashed border for drop zone */
-@keyframes dash {
-  to {
-    stroke-dashoffset: -20;
-  }
+input[type='range']:focus-visible::-webkit-slider-thumb {
+  box-shadow: 0 0 0 2px var(--canvas), 0 0 0 4px var(--accent);
 }
 
-.drop-zone-active {
-  background: rgba(139, 92, 246, 0.08);
+input[type='range']:focus-visible::-moz-range-thumb {
+  box-shadow: 0 0 0 2px var(--canvas), 0 0 0 4px var(--accent);
+}
+
+/* Labels drawn over the photo */
+.chip {
+  background: var(--chip);
 }

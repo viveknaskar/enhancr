@@ -119,7 +119,7 @@ export function CropOverlay({
               cursor: HANDLE_CURSOR[handle],
             }}
           >
-            <div style={{ width: 20, height: 20, background: 'white', border: '2px solid #7c3aed', borderRadius: 2 }} />
+            <div style={{ width: 20, height: 20, background: 'white', border: '2px solid var(--accent)', borderRadius: 2 }} />
           </div>
         ))}
       </div>
@@ -137,7 +137,7 @@ export function CropOverlay({
                 top: Math.max(0, boxTop - 26),
                 pointerEvents: 'none',
               }}
-              className="text-xs font-mono text-white bg-black/60 px-2 py-0.5 rounded"
+              className="chip rounded px-2 py-0.5 text-xs tabular-nums text-ink"
               aria-hidden="true"
             >
               {w} × {h} px

@@ -11,11 +11,12 @@ describe('useCrop', () => {
     expect(result.current.isDragging).toBe(false);
   });
 
-  it('enterCropMode enables crop mode and resets selection', () => {
+  it('enterCropMode enables crop mode and starts from the current crop', () => {
     const { result } = renderHook(() => useCrop());
+    act(() => result.current.restoreCrop({ x: 0.1, y: 0.2, w: 0.5, h: 0.5 }));
     act(() => result.current.enterCropMode());
     expect(result.current.cropMode).toBe(true);
-    expect(result.current.crop).toEqual(DEFAULT_CROP);
+    expect(result.current.crop).toEqual({ x: 0.1, y: 0.2, w: 0.5, h: 0.5 });
   });
 
   it('applyCrop exits crop mode while keeping the selection', () => {

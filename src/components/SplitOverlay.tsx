@@ -1,6 +1,6 @@
 import { useRef, useState, useLayoutEffect } from 'react';
 
-type SplitDirection = 'vertical' | 'horizontal' | 'grid';
+import type { SplitDirection } from './modes/SplitMode';
 
 interface Props {
   splitDirection: SplitDirection;
@@ -83,7 +83,7 @@ export function SplitOverlay({ splitDirection, splitColumns, splitRows, naturalW
           />
         ))}
 
-        <div className="absolute top-2 right-2 text-xs font-mono text-white bg-black/60 px-2 py-0.5 rounded">
+        <div className="chip absolute right-2 top-2 rounded px-2 py-0.5 text-xs tabular-nums text-ink">
           {pieceCount} {pieceCount === 1 ? 'piece' : 'pieces'}
         </div>
       </div>

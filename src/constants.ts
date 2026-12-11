@@ -4,6 +4,9 @@ export const CROP_MIN_SIZE = 0.02;
 /** Resize percentage Reduce mode starts with. */
 export const REDUCE_DEFAULT_PERCENT = 70;
 
+/** Image types Enhancr can open. */
+export const ACCEPTED_TYPES = ['image/jpeg', 'image/png', 'image/webp', 'image/gif', 'image/avif', 'image/tiff'];
+
 /** Maximum upload file size in bytes. */
 export const MAX_UPLOAD_BYTES = 25 * 1024 * 1024;
 

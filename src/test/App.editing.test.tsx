@@ -1,7 +1,8 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
-import { render, screen, fireEvent, waitFor } from '@testing-library/react';
+import { render, screen, fireEvent, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import App from '../App';
+import toast from 'react-hot-toast';
 
 vi.mock('react-hot-toast', () => ({
   default: { error: vi.fn() },
@@ -10,9 +11,10 @@ vi.mock('react-hot-toast', () => ({
 
 const fileInput = () => document.querySelector('input[type="file"]') as HTMLInputElement;
 const button = (name: string | RegExp) => screen.getByRole('button', { name });
+const group = (name: string) => screen.getByRole('group', { name });
 const slider = (name: string) => screen.getByRole('slider', { name });
 const preview = () => screen.getByRole('img', { name: 'Preview' });
-const flipped = () => button('Flip horizontal').getAttribute('aria-pressed') === 'true';
+const flipped = () => button('Flip Horizontal').getAttribute('aria-pressed') === 'true';
 const rotated = () => screen.queryAllByText(/800 × 1200/).length > 0;
 
 async function loadImage(type = 'image/png') {
@@ -35,7 +37,7 @@ describe('App — file picker', () => {
   it('opens from the empty drop zone', async () => {
     render(<App />);
     const open = vi.spyOn(fileInput(), 'click').mockImplementation(() => {});
-    fireEvent.click(screen.getByText('Drop your image here'));
+    fireEvent.click(screen.getByText('Drop an image here'));
     expect(open).toHaveBeenCalledTimes(1);
   });
 
@@ -66,21 +68,21 @@ describe('App — settings per mode', () => {
     render(<App />);
     await loadImage();
     for (const mode of ['Edit', 'Convert', 'Split']) {
-      fireEvent.click(button(mode));
+      fireEvent.click(within(group('Mode')).getByRole('button', { name: mode }));
       expect(screen.queryByText(/840 × 560/)).not.toBeInTheDocument();
     }
-    fireEvent.click(button('Reduce'));
+    fireEvent.click(within(group('Mode')).getByRole('button', { name: 'Reduce' }));
     expect(screen.getAllByText(/840 × 560/).length).toBeGreaterThan(0);
-    fireEvent.click(button('Edit'));
+    fireEvent.click(within(group('Mode')).getByRole('button', { name: 'Edit' }));
     expect(screen.queryByText(/840 × 560/)).not.toBeInTheDocument();
   });
 
   it('keeps Auto format in Edit after visiting Convert', async () => {
     render(<App />);
     await loadImage('image/png');
-    fireEvent.click(button('Convert'));
+    fireEvent.click(within(group('Mode')).getByRole('button', { name: 'Convert' }));
     expect(screen.getByText('.jpg')).toBeInTheDocument();
-    fireEvent.click(button('Edit'));
+    fireEvent.click(within(group('Mode')).getByRole('button', { name: 'Edit' }));
     expect(screen.getByText('.png')).toBeInTheDocument();
   });
 });
@@ -88,7 +90,7 @@ describe('App — settings per mode', () => {
 describe('App — undo and redo', () => {
   it('has nothing to undo right after an image loads', async () => {
     render(<App />);
-    fireEvent.click(button('Flip horizontal'));
+    fireEvent.click(button('Flip Horizontal'));
     await loadImage();
     expect(button('Undo')).toBeDisabled();
   });
@@ -97,8 +99,8 @@ describe('App — undo and redo', () => {
     render(<App />);
     await loadImage();
     fireEvent.change(slider('Brightness'), { target: { value: '150' } });
-    fireEvent.click(button('Rotate 90° right'));
-    fireEvent.click(button('Flip horizontal'));
+    fireEvent.click(button('Rotate Right'));
+    fireEvent.click(button('Flip Horizontal'));
 
     fireEvent.click(button('Undo'));
     expect([rotated(), flipped()]).toEqual([true, false]);
@@ -117,7 +119,7 @@ describe('App — undo and redo', () => {
   it('redoes with Ctrl+Shift+Z, which reports an uppercase key', async () => {
     render(<App />);
     await loadImage();
-    fireEvent.click(button('Flip horizontal'));
+    fireEvent.click(button('Flip Horizontal'));
     fireEvent.keyDown(window, { key: 'z', ctrlKey: true });
     expect(flipped()).toBe(false);
     fireEvent.keyDown(window, { key: 'Z', ctrlKey: true, shiftKey: true });
@@ -127,7 +129,7 @@ describe('App — undo and redo', () => {
   it('undoes a quality change without touching earlier edits', async () => {
     render(<App />);
     await loadImage('image/jpeg');
-    fireEvent.click(button('Flip horizontal'));
+    fireEvent.click(button('Flip Horizontal'));
     fireEvent.change(slider('Quality'), { target: { value: '40' } });
     fireEvent.click(button('Undo'));
     expect(slider('Quality')).toHaveValue('90');
@@ -137,7 +139,7 @@ describe('App — undo and redo', () => {
   it('undoes a Reduce resize change', async () => {
     render(<App />);
     await loadImage();
-    fireEvent.click(button('Reduce'));
+    fireEvent.click(within(group('Mode')).getByRole('button', { name: 'Reduce' }));
     fireEvent.change(screen.getAllByRole('spinbutton')[0], { target: { value: '50' } });
     expect(screen.getAllByText(/600 × 400/).length).toBeGreaterThan(0);
     fireEvent.keyDown(window, { key: 'z', ctrlKey: true });
@@ -155,7 +157,7 @@ describe('App — crop', () => {
 
   /** Enter crop mode and drag the right edge halfway in, leaving the left half. */
   function selectLeftHalf() {
-    fireEvent.click(button('Crop image'));
+    fireEvent.click(button('Crop…'));
     const handle = screen.getByTestId('crop-handle-e');
     fireEvent(handle, new MouseEvent('pointerdown', { bubbles: true, clientX: 1200 }));
     fireEvent(handle, new MouseEvent('pointermove', { bubbles: true, clientX: 600 }));
@@ -166,11 +168,11 @@ describe('App — crop', () => {
   it('does not bring back an unapplied selection on redo', async () => {
     render(<App />);
     await loadImage();
-    fireEvent.click(button('Flip horizontal'));
+    fireEvent.click(button('Flip Horizontal'));
     selectLeftHalf();
     fireEvent.click(button('Undo'));
     fireEvent.click(button('Redo'));
-    fireEvent.click(button('Reduce'));
+    fireEvent.click(within(group('Mode')).getByRole('button', { name: 'Reduce' }));
     expect(screen.getAllByText(/840 × 560/).length).toBeGreaterThan(0);
   });
 
@@ -186,7 +188,7 @@ describe('App — crop', () => {
     render(<App />);
     await loadImage();
     selectLeftHalf();
-    fireEvent.click(button('Convert'));
+    fireEvent.click(within(group('Mode')).getByRole('button', { name: 'Convert' }));
     expect(screen.queryByTestId('crop-handle-e')).not.toBeInTheDocument();
     expect(screen.getByText(/→ 600 × 800/)).toBeInTheDocument();
   });
@@ -199,5 +201,49 @@ describe('App — keyboard access', () => {
     button('Choose File').focus();
     await userEvent.keyboard('{Enter}');
     expect(open).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe('App — files', () => {
+  it('says which formats it opens when an unsupported file is dropped', async () => {
+    render(<App />);
+    const zone = screen.getByText('Drop an image here').closest('div')!;
+    fireEvent.drop(zone, { dataTransfer: { files: [new File(['x'], 'notes.txt', { type: 'text/plain' })] } });
+    expect(toast.error).toHaveBeenCalledWith(expect.stringMatching(/PNG, JPG, WebP, GIF, AVIF, and TIFF/));
+  });
+
+  it('can open the same file again after replacing it', async () => {
+    render(<App />);
+    await loadImage();
+    expect(fileInput().value).toBe('');
+  });
+});
+
+describe('App — controls', () => {
+  it('marks the current mode and format as selected', async () => {
+    render(<App />);
+    expect(within(screen.getByRole('group', { name: 'Mode' })).getByRole('button', { name: 'Edit' })).toHaveAttribute('aria-pressed', 'true');
+    expect(within(screen.getByRole('group', { name: 'Format' })).getByRole('button', { name: 'Auto' })).toHaveAttribute('aria-pressed', 'true');
+  });
+
+  it('names the primary action after what it saves', async () => {
+    render(<App />);
+    await loadImage('image/png');
+    expect(button('Download PNG')).toBeEnabled();
+    fireEvent.click(within(group('Mode')).getByRole('button', { name: 'Split' }));
+    expect(button('Download 4 Pieces')).toBeEnabled();
+  });
+
+  it('labels the file name field', () => {
+    render(<App />);
+    expect(screen.getByRole('textbox', { name: 'File Name' })).toBeInTheDocument();
+  });
+
+  it('leaves undo to the text field while typing a file name', async () => {
+    render(<App />);
+    await loadImage();
+    fireEvent.click(button('Flip Horizontal'));
+    fireEvent.keyDown(screen.getByRole('textbox', { name: 'File Name' }), { key: 'z', ctrlKey: true });
+    expect(flipped()).toBe(true);
   });
 });

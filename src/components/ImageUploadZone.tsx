@@ -1,15 +1,16 @@
 import React from 'react';
-import { Upload } from 'lucide-react';
-import type { CropRect, CropHandle } from '../types';
+import { ImagePlus } from 'lucide-react';
+import type { AppMode, CropRect, CropHandle } from '../types';
 import type { ImageBounds } from '../hooks/useCrop';
 import type { ImageEdits } from '../lib/renderImage';
+import { ACCEPTED_TYPES, MAX_UPLOAD_BYTES } from '../constants';
 import { CropOverlay } from './CropOverlay';
 import { ImagePreview } from './ImagePreview';
 import { SplitOverlay } from './SplitOverlay';
+import type { SplitDirection } from './modes/SplitMode';
+import { primaryButton } from './styles';
 
-type SplitDirection = 'vertical' | 'horizontal' | 'grid';
-
-type AppMode = 'edit' | 'convert' | 'reduce' | 'split';
+type Dims = { w: number; h: number } | null;
 
 interface Props {
   selectedImage: string | null;
@@ -22,8 +23,8 @@ interface Props {
   background?: string;
   cropMode: boolean;
   crop: CropRect;
-  originalDimensions: { w: number; h: number } | null;
-  outDims: { w: number; h: number } | null;
+  originalDimensions: Dims;
+  outDims: Dims;
   splitDirection?: SplitDirection;
   splitColumns?: number;
   splitRows?: number;
@@ -42,8 +43,7 @@ interface Props {
 export function ImageUploadZone({
   selectedImage, isDragging, isProcessing, showOriginal, mode, setShowOriginal,
   edits, background, cropMode, crop, originalDimensions, outDims,
-  isDraggingCrop,
-  splitDirection, splitColumns, splitRows,
+  isDraggingCrop, splitDirection, splitColumns, splitRows,
   onHandlePointerDown, onPointerMove, onPointerUp,
   onDrop, onDragOver, onDragLeave, onFileChange, onReplaceClick, fileInputRef,
 }: Props) {
@@ -51,13 +51,17 @@ export function ImageUploadZone({
   const sizeChanged = originalDimensions && outDims &&
     (outDims.w !== originalDimensions.w || outDims.h !== originalDimensions.h);
 
+  const surface = selectedImage
+    ? `bg-[#0a0b0c] ${cropMode ? 'ring-1 ring-inset ring-accent' : ''}`
+    : `cursor-pointer border-2 border-dashed ${isDragging ? 'border-accent bg-raised' : 'border-line bg-panel hover:border-ink-3'}`;
+
   return (
-    <div className="bg-white/5 backdrop-blur-sm border border-white/10 rounded-2xl p-5 mb-5">
+    <div className="flex h-full flex-col">
       <input
         ref={fileInputRef}
         type="file"
         className="hidden"
-        accept="image/jpeg,image/png,image/webp,image/gif,image/avif,image/tiff"
+        accept={ACCEPTED_TYPES.join(',')}
         onChange={onFileChange}
       />
 
@@ -66,88 +70,82 @@ export function ImageUploadZone({
         onDragOver={onDragOver}
         onDragLeave={onDragLeave}
         onClick={() => { if (!selectedImage) fileInputRef.current?.click(); }}
-        className={`relative h-56 sm:h-72 md:h-80 rounded-xl border-2 border-dashed flex items-center justify-center transition-colors duration-200 overflow-hidden ${
-          cropMode
-            ? 'border-violet-500 cursor-default'
-            : `${selectedImage ? '' : 'cursor-pointer'} ${isDragging ? 'border-violet-500 bg-violet-500/10' : `border-white/10 bg-black/20 ${selectedImage ? '' : 'hover:border-violet-500/50 hover:bg-violet-500/5'}`}`
-        }`}
+        className={`relative min-h-0 flex-1 overflow-hidden rounded-xl transition-colors ${surface}`}
       >
         {selectedImage ? (
           <>
-            <ImagePreview src={selectedImage} edits={edits} background={background} />
+            {/* A margin wide enough that crop handles on the photo's edges stay reachable */}
+            <div className="absolute inset-4 coarse:inset-6">
+                <ImagePreview src={selectedImage} edits={edits} background={background} />
+              {cropMode && originalDimensions && (
+                <CropOverlay
+                  crop={crop}
+                  viewWidth={isTurned ? originalDimensions.h : originalDimensions.w}
+                  viewHeight={isTurned ? originalDimensions.w : originalDimensions.h}
+                  onHandlePointerDown={onHandlePointerDown}
+                  onPointerMove={onPointerMove}
+                  onPointerUp={onPointerUp}
+                  isDragging={isDraggingCrop}
+                />
+              )}
+              {mode === 'split' && outDims && splitDirection !== undefined && (
+                <SplitOverlay
+                  splitDirection={splitDirection}
+                  splitColumns={splitColumns ?? 2}
+                  splitRows={splitRows ?? 2}
+                  naturalWidth={outDims.w}
+                  naturalHeight={outDims.h}
+                />
+              )}
+            </div>
             {!isProcessing && !cropMode && mode === 'edit' && (
               <button
+                type="button"
                 onPointerDown={() => setShowOriginal(true)}
                 onPointerUp={() => setShowOriginal(false)}
                 onPointerLeave={() => setShowOriginal(false)}
+                onPointerCancel={() => setShowOriginal(false)}
                 onKeyDown={(e) => { if (e.key === ' ' || e.key === 'Enter') setShowOriginal(true); }}
                 onKeyUp={() => setShowOriginal(false)}
                 onBlur={() => setShowOriginal(false)}
-                className="absolute bottom-2 right-2 px-2.5 py-1.5 rounded-lg text-xs font-medium bg-black/60 text-slate-300 border border-white/10 hover:bg-black/80 select-none"
+                className="chip absolute bottom-3 right-3 h-8 select-none rounded-lg px-3 text-xs font-medium text-ink hover:text-white"
                 aria-label={showOriginal ? 'Showing original' : 'Hold to compare original'}
               >
                 {showOriginal ? 'Original' : 'Compare'}
               </button>
             )}
             {isProcessing && (
-              <div className="absolute inset-0 bg-black/50 flex flex-col items-center justify-center gap-3 rounded-xl">
-                <svg className="w-8 h-8 animate-spin text-violet-400" viewBox="0 0 24 24" fill="none" aria-label="Processing">
+              <div role="status" className="absolute inset-0 flex flex-col items-center justify-center gap-3 bg-black/50">
+                <svg className="h-8 w-8 animate-spin text-ink" viewBox="0 0 24 24" fill="none" aria-hidden="true">
                   <circle className="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" strokeWidth="4" />
                   <path className="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8v8H4z" />
                 </svg>
-                <span className="text-sm text-slate-300">Processing…</span>
+                <span className="text-sm text-ink">Preparing download…</span>
               </div>
-            )}
-            {cropMode && originalDimensions && (
-              <CropOverlay
-                crop={crop}
-                viewWidth={isTurned ? originalDimensions.h : originalDimensions.w}
-                viewHeight={isTurned ? originalDimensions.w : originalDimensions.h}
-                onHandlePointerDown={onHandlePointerDown}
-                onPointerMove={onPointerMove}
-                onPointerUp={onPointerUp}
-                isDragging={isDraggingCrop}
-              />
-            )}
-            {mode === 'split' && outDims && splitDirection !== undefined && (
-              <SplitOverlay
-                splitDirection={splitDirection}
-                splitColumns={splitColumns ?? 2}
-                splitRows={splitRows ?? 2}
-                naturalWidth={outDims.w}
-                naturalHeight={outDims.h}
-              />
             )}
           </>
         ) : (
-          <div className="text-center pointer-events-none">
-            <div className="inline-flex items-center justify-center w-16 h-16 rounded-2xl bg-white/5 border border-white/10 mb-4">
-              <Upload className="w-7 h-7 text-slate-400" />
-            </div>
-            <p className="text-slate-300 font-medium mb-1">Drop your image here</p>
-            <p className="text-slate-400 text-sm mb-5">PNG, JPG, WebP, GIF, AVIF, TIFF supported</p>
+          <div className="pointer-events-none flex h-full flex-col items-center justify-center p-6 text-center">
+            <ImagePlus className="mb-4 h-10 w-10 text-ink-3" strokeWidth={1.5} aria-hidden="true" />
+            <p className="mb-1 text-base font-semibold text-ink">Drop an image here</p>
+            <p className="mb-5 max-w-xs text-sm text-ink-2">
+              PNG, JPG, WebP, GIF, AVIF, or TIFF up to {MAX_UPLOAD_BYTES / (1024 * 1024)} MB. It never leaves your device.
+            </p>
             {/* The click bubbles to the drop zone, which opens the picker. */}
-            <button type="button" className="bg-violet-600 text-white text-sm font-medium px-5 py-2.5 rounded-lg focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-violet-300">
-              Choose File
-            </button>
+            <button type="button" className={`${primaryButton} pointer-events-auto`}>Choose File</button>
           </div>
         )}
       </div>
 
       {selectedImage && (
-        <div className="flex items-center justify-between mt-2">
-          <button
-            onClick={onReplaceClick}
-            className="py-1.5 text-xs text-slate-400 hover:text-violet-400 transition-colors underline underline-offset-2"
-          >
+        <div className="flex h-9 shrink-0 items-center justify-between gap-3 pt-1">
+          <button type="button" onClick={onReplaceClick} className="-ml-2 h-8 rounded-md px-2 text-xs text-ink-2 hover:bg-raised hover:text-ink">
             Replace image
           </button>
           {outDims && (
-            <span className="text-xs text-slate-400 font-mono">
+            <span className="text-xs tabular-nums text-ink-2">
               {originalDimensions?.w} × {originalDimensions?.h}
-              {sizeChanged && (
-                <span className="text-violet-400 ml-1">→ {outDims.w} × {outDims.h}</span>
-              )}
+              {sizeChanged && <span className="text-ink"> → {outDims.w} × {outDims.h}</span>}
               {' '}px
             </span>
           )}

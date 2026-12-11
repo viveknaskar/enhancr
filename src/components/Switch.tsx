@@ -12,10 +12,10 @@ export function Switch({ label, checked, onToggle }: SwitchProps) {
       aria-checked={checked}
       aria-label={label}
       onClick={onToggle}
-      className="inline-flex items-center justify-center h-7 coarse:h-11 coarse:-my-2"
+      className="inline-flex h-7 items-center justify-center coarse:-my-2 coarse:h-11"
     >
-      <span className={`flex w-10 h-6 p-0.5 rounded-full border transition-colors ${checked ? 'bg-violet-600 border-violet-400 justify-end' : 'bg-white/10 border-slate-400 justify-start'}`}>
-        <span className="h-full aspect-square rounded-full bg-white" />
+      <span className={`flex h-6 w-10 rounded-full p-0.5 transition-colors ${checked ? 'justify-end bg-accent' : 'justify-start bg-selected'}`}>
+        <span className={`aspect-square h-full rounded-full ${checked ? 'bg-accent-ink' : 'bg-ink'}`} />
       </span>
     </button>
   );

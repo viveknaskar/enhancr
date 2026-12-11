@@ -2,10 +2,10 @@ import React, { useState, useCallback, useRef, useEffect, useMemo } from 'react'
 import toast, { Toaster } from 'react-hot-toast';
 
 import { AppMode, DEFAULT_CROP, EditSnapshot, FILTER_DEFAULTS, ResizeState, ResizeUnit } from './types';
-import { MAX_UPLOAD_BYTES, REDUCE_DEFAULT_PERCENT } from './constants';
-import { denoise } from './lib/denoise';
+import { ACCEPTED_TYPES, MAX_UPLOAD_BYTES, REDUCE_DEFAULT_PERCENT } from './constants';
 import { cropToView } from './lib/cropOrientation';
-import { ImageEdits, renderImage } from './lib/renderImage';
+import { processPixels } from './lib/pixelWorker';
+import { ImageEdits, fillBackground, renderImage } from './lib/renderImage';
 import { useHistory } from './hooks/useHistory';
 import { useFilters } from './hooks/useFilters';
 import { useTransform } from './hooks/useTransform';
@@ -13,18 +13,37 @@ import { useResize } from './hooks/useResize';
 import { useExport } from './hooks/useExport';
 import { useCrop } from './hooks/useCrop';
 import { ImageUploadZone } from './components/ImageUploadZone';
-import { ModeTabBar } from './components/ModeTabBar';
 import { ActionBar } from './components/ActionBar';
-import { EditMode } from './components/modes/EditMode';
+import { Segmented } from './components/Segmented';
+import { EditMode, EditPanel } from './components/modes/EditMode';
 import { ConvertMode } from './components/modes/ConvertMode';
 import { ReduceMode } from './components/modes/ReduceMode';
-import { SplitMode } from './components/modes/SplitMode';
+import { SplitDirection, SplitMode } from './components/modes/SplitMode';
 
 const NO_RESIZE: ResizeState = { enabled: false, width: 0, height: 0, unit: 'px', mode: 'fit', lockAspect: true };
 
 const NO_EDITS: ImageEdits = {
   crop: DEFAULT_CROP, resize: NO_RESIZE, rotation: 0, flipH: false, flipV: false, filters: FILTER_DEFAULTS,
 };
+
+const MODES: { value: AppMode; label: string }[] = [
+  { value: 'edit', label: 'Edit' },
+  { value: 'convert', label: 'Convert' },
+  { value: 'reduce', label: 'Reduce' },
+  { value: 'split', label: 'Split' },
+];
+
+const UNSUPPORTED_MESSAGE = 'Enhancr opens PNG, JPG, WebP, GIF, AVIF, and TIFF images.';
+
+/** Wait for a pause in changes before re-encoding to estimate the file size. */
+const ESTIMATE_DELAY_MS = 400;
+
+/** Keys typed into these belong to the field, including its own undo. */
+function isTextEntry(target: EventTarget | null) {
+  if (!(target instanceof HTMLElement)) return false;
+  if (target.isContentEditable || target instanceof HTMLTextAreaElement || target instanceof HTMLSelectElement) return true;
+  return target instanceof HTMLInputElement && !['range', 'checkbox', 'radio', 'button', 'color', 'file'].includes(target.type);
+}
 
 function resizeSnapshot({ enabled, width, height, unit, mode, lockAspect }: ResizeState): ResizeState {
   return { enabled, width, height, unit, mode, lockAspect };
@@ -36,9 +55,11 @@ function App() {
   const [isProcessing, setIsProcessing] = useState(false);
   const [isDragging, setIsDragging] = useState(false);
   const [mode, setMode] = useState<AppMode>('edit');
-  const [mobileTab, setMobileTab] = useState<'transform' | 'color' | 'enhancement'>('transform');
+  const [editPanel, setEditPanel] = useState<EditPanel>('transform');
+  const [fileSize, setFileSize] = useState<number | null>(null);
+  const [estimatedSize, setEstimatedSize] = useState<number | null>(null);
   const [showOriginal, setShowOriginal] = useState(false);
-  const [splitDirection, setSplitDirection] = useState<'vertical' | 'horizontal' | 'grid'>('grid');
+  const [splitDirection, setSplitDirection] = useState<SplitDirection>('grid');
   const [splitColumns, setSplitColumns] = useState(2);
   const [splitRows, setSplitRows] = useState(2);
 
@@ -94,7 +115,7 @@ function App() {
 
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
-      if (!(e.ctrlKey || e.metaKey)) return;
+      if (!(e.ctrlKey || e.metaKey) || isTextEntry(e.target)) return;
       const key = e.key.toLowerCase(); // Shift makes it 'Z' on some platforms
       if (key === 'z' && !e.shiftKey) { e.preventDefault(); handleUndo(); }
       if ((key === 'z' && e.shiftKey) || key === 'y') { e.preventDefault(); handleRedo(); }
@@ -133,6 +154,7 @@ function App() {
 
   const outputMime = exportSettings.getMimeType();
   const background = outputMime === 'image/jpeg' ? exportSettings.bgColor : undefined;
+  const quality = (outputMime === 'image/jpeg' || outputMime === 'image/webp') ? filters.filters.quality / 100 : undefined;
 
   const { enabled, width, height, unit, mode: resizeMode, lockAspect } = resize;
   const { rotation, flipH, flipV } = transform;
@@ -154,17 +176,23 @@ function App() {
 
   const showBgColor = outputMime === 'image/jpeg';
   const showQuality = outputMime === 'image/jpeg' || outputMime === 'image/webp';
-  const sourceFormatLabel = imageType.replace('image/', '').toUpperCase();
-  const outputFormatLabel = outputMime.replace('image/', '').toUpperCase();
+  const formatLabel = (mime: string) => ({ 'image/jpeg': 'JPG', 'image/webp': 'WebP' }[mime] ?? mime.replace('image/', '').toUpperCase());
+  const sourceFormatLabel = formatLabel(imageType);
+  const outputFormatLabel = formatLabel(outputMime);
 
   // ── Image loading ──────────────────────────────────────────────────────────
 
   const loadImageFromFile = useCallback((file: File) => {
+    if (!ACCEPTED_TYPES.includes(file.type)) {
+      toast.error(UNSUPPORTED_MESSAGE);
+      return;
+    }
     if (file.size > MAX_UPLOAD_BYTES) {
-      toast.error(`File is too large (max ${MAX_UPLOAD_BYTES / (1024 * 1024)} MB). Please choose a smaller image.`);
+      toast.error(`This image is larger than ${MAX_UPLOAD_BYTES / (1024 * 1024)} MB. Choose a smaller one.`);
       return;
     }
     setImageType(file.type);
+    setFileSize(file.size);
     exportSettings.setFileName(file.name.replace(/\.[^/.]+$/, ''));
     transform.reset();
     filters.reset();
@@ -182,106 +210,126 @@ function App() {
       };
       img.onerror = () => {
         setSelectedImage(null);
-        toast.error('Failed to load image. The file may be corrupted or unsupported.');
+        toast.error('This image couldn’t be opened. It may be damaged, or in a format this browser can’t read.');
       };
       img.src = src;
     };
-    reader.onerror = () => toast.error('Failed to read the file. Please try again.');
+    reader.onerror = () => toast.error('The file couldn’t be read. Try choosing it again.');
     reader.readAsDataURL(file);
   }, [cropTool, editResize, exportSettings, filters, history, reduceResize, transform]);
 
   const handleImageUpload = useCallback((e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
     if (file) loadImageFromFile(file);
+    e.target.value = ''; // So choosing the same file again still counts as a change
   }, [loadImageFromFile]);
 
   const handleDrop = useCallback((e: React.DragEvent) => {
     e.preventDefault();
     setIsDragging(false);
     const file = e.dataTransfer.files?.[0];
-    if (file?.type.startsWith('image/')) loadImageFromFile(file);
+    if (file) loadImageFromFile(file);
   }, [loadImageFromFile]);
 
   const handleDragOver = useCallback((e: React.DragEvent) => { e.preventDefault(); setIsDragging(true); }, []);
   const handleDragLeave = useCallback(() => setIsDragging(false), []);
 
-  // ── Canvas rendering ───────────────────────────────────────────────────────
+  // ── Export ─────────────────────────────────────────────────────────────────
 
   const renderProcessedCanvas = useCallback(async (): Promise<HTMLCanvasElement> => {
     if (!selectedImage) throw new Error('No image selected');
     const img = await new Promise<HTMLImageElement>((resolve, reject) => {
       const el = new Image();
       el.onload = () => resolve(el);
-      el.onerror = () => reject(new Error('Failed to process the image. Please try again.'));
+      el.onerror = () => reject(new Error('The image couldn’t be processed. Try again.'));
       el.src = selectedImage;
     });
 
     const canvas = document.createElement('canvas');
-    const ctx = renderImage(canvas, img, edits, { background });
-    if (!ctx) throw new Error('Failed to initialize canvas. Try a smaller image or refresh the page.');
+    const rendered = renderImage(canvas, img, edits);
+    if (!rendered) throw new Error('The browser couldn’t prepare the image. Try a smaller image or reload the page.');
+    const { ctx, pendingFilters } = rendered;
 
-    if (edits.filters.denoise > 0) {
+    // Pixel work on a full-size image is slow, so it runs off the main thread.
+    if (pendingFilters || edits.filters.denoise > 0) {
       const pixels = ctx.getImageData(0, 0, canvas.width, canvas.height);
-      ctx.putImageData(await denoise(pixels, edits.filters.denoise / 100, unmountRef.current.signal), 0, 0);
+      const job = { filters: pendingFilters, denoise: edits.filters.denoise / 100 };
+      ctx.putImageData(await processPixels(pixels, job, unmountRef.current.signal), 0, 0);
     }
+    fillBackground(ctx, background);
     return canvas;
   }, [selectedImage, edits, background]);
 
-  // ── Download / Split ───────────────────────────────────────────────────────
+  const toBlob = (canvas: HTMLCanvasElement) => new Promise<Blob>((resolve, reject) => {
+    canvas.toBlob((blob) => (blob ? resolve(blob) : reject(new Error('The browser couldn’t save this format. Try PNG.'))), outputMime, quality);
+  });
 
-  const downloadImage = useCallback(async () => {
+  const save = (blob: Blob, name: string) => {
+    const url = URL.createObjectURL(blob);
+    const link = document.createElement('a');
+    link.download = name;
+    link.href = url;
+    link.click();
+    setTimeout(() => URL.revokeObjectURL(url), 10_000);
+  };
+
+  const cols = splitDirection === 'horizontal' ? 1 : Math.max(1, splitColumns);
+  const rows = splitDirection === 'vertical' ? 1 : Math.max(1, splitRows);
+  const extension = exportSettings.getExtension();
+
+  const downloadImage = async () => {
     if (!selectedImage) return;
     setIsProcessing(true);
     try {
       const canvas = await renderProcessedCanvas();
-      const mime = exportSettings.getMimeType();
-      const quality = (mime === 'image/jpeg' || mime === 'image/webp') ? filters.filters.quality / 100 : undefined;
-      const link = document.createElement('a');
-      link.download = `${exportSettings.fileName.trim() || 'enhanced-image'}.${exportSettings.getExtension()}`;
-      link.href = canvas.toDataURL(mime, quality);
-      link.click();
+      save(await toBlob(canvas), `${exportSettings.fileName.trim() || 'enhanced-image'}.${extension}`);
     } catch (error) {
-      toast.error(error instanceof Error ? error.message : 'Failed to process the image. Please try again.');
+      toast.error(error instanceof Error ? error.message : 'The image couldn’t be processed. Try again.');
     } finally {
       setIsProcessing(false);
     }
-  }, [selectedImage, renderProcessedCanvas, exportSettings, filters.filters.quality]);
+  };
 
-  const splitImage = useCallback(async () => {
+  const splitImage = async () => {
     if (!selectedImage) return;
     setIsProcessing(true);
     try {
       const canvas = await renderProcessedCanvas();
-      const mime = exportSettings.getMimeType();
-      const ext = exportSettings.getExtension();
-      const quality = (mime === 'image/jpeg' || mime === 'image/webp') ? filters.filters.quality / 100 : undefined;
-      const cols = splitDirection === 'horizontal' ? 1 : Math.max(1, splitColumns);
-      const rows = splitDirection === 'vertical'   ? 1 : Math.max(1, splitRows);
-
       for (let row = 0; row < rows; row += 1) {
         for (let col = 0; col < cols; col += 1) {
           const sx = Math.round((col * canvas.width) / cols);
           const sy = Math.round((row * canvas.height) / rows);
-          const ex = Math.round(((col + 1) * canvas.width) / cols);
-          const ey = Math.round(((row + 1) * canvas.height) / rows);
           const piece = document.createElement('canvas');
-          piece.width = ex - sx; piece.height = ey - sy;
+          piece.width = Math.round(((col + 1) * canvas.width) / cols) - sx;
+          piece.height = Math.round(((row + 1) * canvas.height) / rows) - sy;
           const ctx = piece.getContext('2d');
-          if (!ctx) throw new Error('Failed to initialize canvas. Try a smaller image or refresh the page.');
+          if (!ctx) throw new Error('The browser couldn’t prepare the pieces. Try a smaller image or reload the page.');
           ctx.drawImage(canvas, sx, sy, piece.width, piece.height, 0, 0, piece.width, piece.height);
           const suffix = rows > 1 && cols > 1 ? `r${row + 1}-c${col + 1}` : rows > 1 ? `part-${row + 1}` : `part-${col + 1}`;
-          const link = document.createElement('a');
-          link.download = `${exportSettings.fileName.trim() || 'split-image'}-${suffix}.${ext}`;
-          link.href = piece.toDataURL(mime, quality);
-          link.click();
+          save(await toBlob(piece), `${exportSettings.fileName.trim() || 'split-image'}-${suffix}.${extension}`);
         }
       }
     } catch (error) {
-      toast.error(error instanceof Error ? error.message : 'Failed to split the image. Please try again.');
+      toast.error(error instanceof Error ? error.message : 'The image couldn’t be split. Try again.');
     } finally {
       setIsProcessing(false);
     }
-  }, [selectedImage, renderProcessedCanvas, exportSettings, filters.filters.quality, splitDirection, splitColumns, splitRows]);
+  };
+
+  // Convert and Reduce show what the file will weigh, so encode it in the background.
+  const showsSize = selectedImage !== null && (mode === 'convert' || mode === 'reduce');
+  useEffect(() => {
+    setEstimatedSize(null);
+    if (!showsSize) return;
+    let current = true;
+    const timer = window.setTimeout(() => {
+      renderProcessedCanvas()
+        .then((canvas) => new Promise<Blob | null>((resolve) => canvas.toBlob(resolve, outputMime, quality)))
+        .then((blob) => { if (current && blob) setEstimatedSize(blob.size); })
+        .catch(() => { /* Leave the estimate pending; a download reports any error. */ });
+    }, ESTIMATE_DELAY_MS);
+    return () => { current = false; window.clearTimeout(timer); };
+  }, [showsSize, renderProcessedCanvas, outputMime, quality]);
 
   // ── Mode switching ─────────────────────────────────────────────────────────
 
@@ -291,13 +339,13 @@ function App() {
     setMode(next);
   }, [applyCropWithHistory, cropTool.cropMode]);
 
-  // ── Shared export props ────────────────────────────────────────────────────
+  // ── Shared props ───────────────────────────────────────────────────────────
 
   const sharedExportSettings = {
     format: exportSettings.format,
     bgColor: exportSettings.bgColor,
     fileName: exportSettings.fileName,
-    extension: exportSettings.getExtension(),
+    extension,
     showBgColor,
     showQuality,
     quality: filters.filters.quality,
@@ -308,173 +356,159 @@ function App() {
     onQualityEditStart: () => history.push(captureSnapshot()),
   };
 
-  const headerSubtitle: Record<AppMode, string> = {
-    edit:    'Upload an image and enhance it with real-time filters',
-    convert: 'Upload an image and convert it locally in your browser',
-    reduce:  'Upload an image and reduce file size with resize and compression controls',
-    split:   'Upload an image and split it into multiple pieces locally in your browser',
+  const resizeSettings = {
+    enabled: resize.enabled,
+    width: resize.width,
+    height: resize.height,
+    unit: resize.unit as ResizeUnit,
+    mode: resize.mode,
+    lockAspect: resize.lockAspect,
+    onToggle: () => resize.setEnabled((v) => !v),
+    onWidthChange: resize.handleWidthChange,
+    onHeightChange: resize.handleHeightChange,
+    onUnitChange: resize.handleUnitChange,
+    onModeChange: resize.setMode,
+    onLockAspectToggle: () => resize.setLockAspect((v) => !v),
   };
+
+  const primaryLabel = mode === 'split'
+    ? `Download ${cols * rows} Pieces`
+    : `Download ${extension === 'webp' ? 'WebP' : extension.toUpperCase()}`;
 
   // ── Render ─────────────────────────────────────────────────────────────────
 
   return (
-    <div className="min-h-screen bg-slate-950 text-white">
+    <div className="min-h-screen bg-canvas text-ink lg:flex lg:h-screen lg:flex-col">
       <Toaster
         position="top-center"
         toastOptions={{
-          style: { background: '#1e1b4b', color: '#e2e8f0', border: '1px solid rgba(255,255,255,0.1)' },
-          error: { duration: 5000 },
+          style: { background: 'var(--raised)', color: 'var(--ink)', border: '1px solid var(--line)', fontSize: '14px' },
+          error: { duration: 6000, iconTheme: { primary: 'var(--warm-to)', secondary: 'var(--canvas)' } },
         }}
       />
-      <div className="fixed inset-0 overflow-hidden pointer-events-none">
-        <div className="absolute -top-40 -left-40 w-96 h-96 bg-violet-600/20 rounded-full blur-3xl" />
-        <div className="absolute top-1/2 -right-40 w-80 h-80 bg-indigo-600/15 rounded-full blur-3xl" />
-        <div className="absolute -bottom-20 left-1/3 w-72 h-72 bg-purple-700/10 rounded-full blur-3xl" />
-      </div>
 
-      <div className="relative z-10 max-w-6xl mx-auto px-4 sm:px-6 py-10">
-        <header className="text-center mb-8">
-          <div className="flex justify-center mb-3">
-            <img src="/enhancr/logo.svg" alt="" className="h-14" aria-hidden="true" />
-          </div>
+      <header className="border-b border-line">
+        <div className="mx-auto flex h-14 max-w-[1600px] items-center gap-3 px-4 lg:gap-4 lg:px-6 coarse:h-16">
+          {/* The full logo on wide screens; the mark alone where space is tight */}
+          <img src="/enhancr/favicon.svg" alt="" className="h-9 w-9 shrink-0 lg:hidden" aria-hidden="true" />
+          <img src="/enhancr/logo.svg" alt="" className="hidden h-8 shrink-0 lg:block" aria-hidden="true" />
           <h1 className="sr-only">Enhancr</h1>
-          <p className="text-slate-400 text-sm">{headerSubtitle[mode]}</p>
-          <ModeTabBar mode={mode} onChange={handleModeChange} />
-        </header>
-
-        <ImageUploadZone
-          selectedImage={selectedImage}
-          isDragging={isDragging}
-          isProcessing={isProcessing}
-          showOriginal={showOriginal}
-          mode={mode}
-          setShowOriginal={setShowOriginal}
-          edits={previewEdits}
-          background={showOriginal ? undefined : background}
-          cropMode={cropTool.cropMode}
-          crop={cropToView(cropTool.crop, transform)}
-          originalDimensions={resize.originalDimensions}
-          outDims={outDims}
-          splitDirection={splitDirection}
-          splitColumns={splitColumns}
-          splitRows={splitRows}
-          isDraggingCrop={cropTool.isDragging}
-          onHandlePointerDown={cropTool.onHandlePointerDown}
-          onPointerMove={(e, bounds) => cropTool.onPointerMove(e, bounds, transform)}
-          onPointerUp={cropTool.onPointerUp}
-          onDrop={handleDrop}
-          onDragOver={handleDragOver}
-          onDragLeave={handleDragLeave}
-          onFileChange={handleImageUpload}
-          onReplaceClick={() => fileInputRef.current?.click()}
-          fileInputRef={fileInputRef}
-        />
-
-        {mode === 'edit' && (
-          <EditMode
-            mobileTab={mobileTab}
-            onMobileTabChange={setMobileTab}
-            transform={{
-              flipH: transform.flipH,
-              flipV: transform.flipV,
-              onRotateLeft: transform.rotateLeft,
-              onRotateRight: transform.rotateRight,
-              onToggleFlipH: transform.toggleFlipH,
-              onToggleFlipV: transform.toggleFlipV,
-            }}
-            crop={{
-              active: cropTool.cropMode,
-              onEnter: cropTool.enterCropMode,
-              onApply: applyCropWithHistory,
-              onCancel: cropTool.cancelCrop,
-            }}
-            resize={{
-              enabled: resize.enabled,
-              width: resize.width,
-              height: resize.height,
-              unit: resize.unit,
-              mode: resize.mode,
-              lockAspect: resize.lockAspect,
-              outDims,
-              onToggle: () => resize.setEnabled((v) => !v),
-              onWidthChange: resize.handleWidthChange,
-              onHeightChange: resize.handleHeightChange,
-              onUnitChange: resize.handleUnitChange,
-              onModeChange: resize.setMode,
-              onLockAspectToggle: () => resize.setLockAspect((v) => !v),
-            }}
-            filters={{
-              values: filters.filters,
-              onChange: filters.setFilter,
-              onEditStart: () => history.push(captureSnapshot()),
-            }}
-            exportSettings={{ ...sharedExportSettings }}
-            withHistory={withHistory}
+          <Segmented label="Mode" options={MODES} value={mode} onChange={handleModeChange} className="min-w-0 flex-1 lg:mx-auto lg:max-w-[22rem]" />
+          <ActionBar
+            canUndo={history.canUndo}
+            canRedo={history.canRedo}
+            canSave={!!selectedImage}
+            isProcessing={isProcessing}
+            primaryLabel={primaryLabel}
+            onUndo={handleUndo}
+            onRedo={handleRedo}
+            onPrimary={mode === 'split' ? splitImage : downloadImage}
           />
-        )}
+        </div>
+      </header>
 
-        {mode === 'convert' && (
-          <ConvertMode
+      <main className="mx-auto w-full max-w-[1600px] px-4 pb-24 pt-3 lg:grid lg:min-h-0 lg:flex-1 lg:grid-cols-[minmax(0,1fr)_360px] lg:gap-6 lg:px-6 lg:pb-6 lg:pt-4">
+        {/* The photo stays in view while the controls scroll beneath it. */}
+        <section aria-label="Image" className="sticky top-0 z-10 -mx-4 mb-3 h-[42svh] bg-canvas px-4 pb-1 lg:static lg:m-0 lg:h-auto lg:min-h-0 lg:p-0">
+          <ImageUploadZone
             selectedImage={selectedImage}
-            sourceFormatLabel={sourceFormatLabel}
-            outputFormatLabel={outputFormatLabel}
-            exportSettings={sharedExportSettings}
-          />
-        )}
-
-        {mode === 'reduce' && (
-          <ReduceMode
-            selectedImage={selectedImage}
-            sourceFormatLabel={sourceFormatLabel}
-            outputFormatLabel={outputFormatLabel}
+            isDragging={isDragging}
+            isProcessing={isProcessing}
+            showOriginal={showOriginal}
+            mode={mode}
+            setShowOriginal={setShowOriginal}
+            edits={previewEdits}
+            background={showOriginal ? undefined : background}
+            cropMode={cropTool.cropMode}
+            crop={cropToView(cropTool.crop, transform)}
             originalDimensions={resize.originalDimensions}
             outDims={outDims}
-            resize={{
-              enabled: resize.enabled,
-              width: resize.width,
-              height: resize.height,
-              unit: resize.unit as ResizeUnit,
-              mode: resize.mode,
-              lockAspect: resize.lockAspect,
-              onToggle: () => resize.setEnabled((v) => !v),
-              onWidthChange: resize.handleWidthChange,
-              onHeightChange: resize.handleHeightChange,
-              onUnitChange: resize.handleUnitChange,
-              onModeChange: resize.setMode,
-              onLockAspectToggle: () => resize.setLockAspect((v) => !v),
-            }}
-            exportSettings={sharedExportSettings}
-            withHistory={withHistory}
-          />
-        )}
-
-        {mode === 'split' && (
-          <SplitMode
-            selectedImage={selectedImage}
-            sourceFormatLabel={sourceFormatLabel}
-            outputFormatLabel={outputFormatLabel}
             splitDirection={splitDirection}
-            setSplitDirection={setSplitDirection}
             splitColumns={splitColumns}
-            setSplitColumns={setSplitColumns}
             splitRows={splitRows}
-            setSplitRows={setSplitRows}
-            exportSettings={sharedExportSettings}
+            isDraggingCrop={cropTool.isDragging}
+            onHandlePointerDown={cropTool.onHandlePointerDown}
+            onPointerMove={(e, bounds) => cropTool.onPointerMove(e, bounds, transform)}
+            onPointerUp={cropTool.onPointerUp}
+            onDrop={handleDrop}
+            onDragOver={handleDragOver}
+            onDragLeave={handleDragLeave}
+            onFileChange={handleImageUpload}
+            onReplaceClick={() => fileInputRef.current?.click()}
+            fileInputRef={fileInputRef}
           />
-        )}
+        </section>
 
-        <ActionBar
-          mode={mode}
-          canUndo={history.canUndo}
-          canRedo={history.canRedo}
-          hasImage={!!selectedImage}
-          isProcessing={isProcessing}
-          onReset={resetAll}
-          onUndo={handleUndo}
-          onRedo={handleRedo}
-          onPrimary={mode === 'split' ? splitImage : downloadImage}
-        />
-      </div>
+        <aside aria-label="Settings" className="lg:min-h-0 lg:overflow-y-auto lg:pb-2 lg:pr-1">
+          {mode === 'edit' && (
+            <EditMode
+              panel={editPanel}
+              onPanelChange={setEditPanel}
+              transform={{
+                flipH: transform.flipH,
+                flipV: transform.flipV,
+                onRotateLeft: transform.rotateLeft,
+                onRotateRight: transform.rotateRight,
+                onToggleFlipH: transform.toggleFlipH,
+                onToggleFlipV: transform.toggleFlipV,
+              }}
+              crop={{
+                active: cropTool.cropMode,
+                onEnter: cropTool.enterCropMode,
+                onApply: applyCropWithHistory,
+                onCancel: cropTool.cancelCrop,
+              }}
+              resize={resizeSettings}
+              filters={{
+                values: filters.filters,
+                onChange: filters.setFilter,
+                onEditStart: () => history.push(captureSnapshot()),
+              }}
+              exportSettings={sharedExportSettings}
+              withHistory={withHistory}
+              onReset={resetAll}
+            />
+          )}
+
+          {mode === 'convert' && (
+            <ConvertMode
+              hasImage={!!selectedImage}
+              sourceFormatLabel={sourceFormatLabel}
+              outputFormatLabel={outputFormatLabel}
+              fileSize={fileSize}
+              estimatedSize={estimatedSize}
+              exportSettings={sharedExportSettings}
+            />
+          )}
+
+          {mode === 'reduce' && (
+            <ReduceMode
+              hasImage={!!selectedImage}
+              sourceFormatLabel={sourceFormatLabel}
+              outputFormatLabel={outputFormatLabel}
+              originalDimensions={resize.originalDimensions}
+              outDims={outDims}
+              fileSize={fileSize}
+              estimatedSize={estimatedSize}
+              resize={resizeSettings}
+              exportSettings={sharedExportSettings}
+              withHistory={withHistory}
+            />
+          )}
+
+          {mode === 'split' && (
+            <SplitMode
+              splitDirection={splitDirection}
+              setSplitDirection={setSplitDirection}
+              splitColumns={splitColumns}
+              setSplitColumns={setSplitColumns}
+              splitRows={splitRows}
+              setSplitRows={setSplitRows}
+              exportSettings={sharedExportSettings}
+            />
+          )}
+        </aside>
+      </main>
     </div>
   );
 }

@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
-import { buildFilterString } from '../hooks/useFilters';
-import { denoise } from '../lib/denoise';
-import { ImageEdits, renderImage, supportsCanvasFilter } from '../lib/renderImage';
+import { applyFilters } from '../lib/pixelFilters';
+import { processPixels } from '../lib/pixelWorker';
+import { ImageEdits, fillBackground, renderImage } from '../lib/renderImage';
 
 /** Wait for a pause in slider movement before starting the slower noise reduction pass. */
 const DENOISE_DELAY_MS = 120;
@@ -45,16 +45,24 @@ export function ImagePreview({ src, edits, background }: Props) {
     let timer: number | undefined;
     const frame = requestAnimationFrame(() => {
       const dpr = window.devicePixelRatio || 1;
-      const ctx = renderImage(canvas, image, { crop, resize, rotation, flipH, flipV, filters }, {
-        background,
+      const rendered = renderImage(canvas, image, { crop, resize, rotation, flipH, flipV, filters }, {
         maxSize: { w: box.w * dpr, h: box.h * dpr },
       });
-      if (!ctx) return;
-      canvas.style.filter = supportsCanvasFilter(ctx) ? '' : buildFilterString(filters);
+      if (!rendered) return;
+      const { ctx, pendingFilters } = rendered;
+      const pixels = () => ctx.getImageData(0, 0, canvas.width, canvas.height);
+
+      // The preview is small, so pixel filters can run right here.
+      if (pendingFilters) {
+        const data = pixels();
+        applyFilters(data.data, data.width, data.height, pendingFilters);
+        ctx.putImageData(data, 0, 0);
+      }
+      fillBackground(ctx, background);
 
       if (filters.denoise > 0) {
         timer = window.setTimeout(() => {
-          denoise(ctx.getImageData(0, 0, canvas.width, canvas.height), filters.denoise / 100, abort.signal)
+          processPixels(pixels(), { denoise: filters.denoise / 100 }, abort.signal)
             .then((result) => { if (!abort.signal.aborted) ctx.putImageData(result, 0, 0); })
             .catch(() => { /* Keep the preview without noise reduction; the export reports errors. */ });
         }, DENOISE_DELAY_MS);
@@ -68,5 +76,5 @@ export function ImagePreview({ src, edits, background }: Props) {
     };
   }, [image, box, crop, resize, rotation, flipH, flipV, filters, background]);
 
-  return <canvas ref={canvasRef} role="img" aria-label="Preview" className="w-full h-full object-contain" />;
+  return <canvas ref={canvasRef} role="img" aria-label="Preview" className="h-full w-full object-contain" />;
 }

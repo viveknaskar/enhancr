@@ -1,77 +1,80 @@
 import React from 'react';
 import { Lock, Unlock } from 'lucide-react';
-import { ResizeMode } from '../types';
+import { ResizeMode, ResizeUnit } from '../types';
+import { Segmented } from './Segmented';
+import { field, fieldLabel } from './styles';
 
-interface Props {
+/** Resize settings and handlers, as Edit and Reduce both pass them. */
+export interface ResizeSettings {
+  enabled: boolean;
   width: number;
   height: number;
-  unit: 'px' | '%';
+  unit: ResizeUnit;
   mode: ResizeMode;
   lockAspect: boolean;
-  outDims?: { w: number; h: number } | null;
-  onWidthChange: (e: React.ChangeEvent<HTMLInputElement>) => void;
-  onHeightChange: (e: React.ChangeEvent<HTMLInputElement>) => void;
-  onUnitChange: (e: React.ChangeEvent<HTMLSelectElement>) => void;
+  onToggle: () => void;
+  onWidthChange: (v: number) => void;
+  onHeightChange: (v: number) => void;
+  onUnitChange: (u: ResizeUnit) => void;
   onModeChange: (m: ResizeMode) => void;
   onLockAspectToggle: () => void;
 }
 
-export function ResizeControls({
-  width, height, unit, mode, lockAspect, outDims,
-  onWidthChange, onHeightChange, onUnitChange, onModeChange, onLockAspectToggle,
-}: Props) {
+type WithHistory = <T extends unknown[]>(fn: (...args: T) => void) => (...args: T) => void;
+
+const MODES: { value: ResizeMode; label: string }[] = [
+  { value: 'fit', label: 'Fit' },
+  { value: 'stretch', label: 'Stretch' },
+  { value: 'crop', label: 'Fill' },
+];
+
+interface Props {
+  idPrefix: string;
+  resize: ResizeSettings;
+  withHistory: WithHistory;
+}
+
+export function ResizeControls({ idPrefix, resize, withHistory }: Props) {
+  const number = (handler: (v: number) => void) =>
+    withHistory((e: React.ChangeEvent<HTMLInputElement>) => handler(Number(e.target.value)));
+
   return (
     <div className="space-y-3">
       <div className="flex items-end gap-2">
         <div className="flex-1">
-          <label className="text-xs text-slate-400 mb-1 block">Width</label>
-          <input
-            type="number" min={1} value={width} onChange={onWidthChange}
-            className="w-full bg-black/30 border border-white/10 rounded-lg px-3 py-2 text-sm text-slate-200 outline-none focus:border-violet-400 transition-colors"
-          />
+          <label htmlFor={`${idPrefix}-width`} className={fieldLabel}>Width</label>
+          <input id={`${idPrefix}-width`} type="number" min={1} value={resize.width} onChange={number(resize.onWidthChange)} className={field} />
         </div>
         <button
-          onClick={onLockAspectToggle}
-          title={lockAspect ? 'Unlock aspect ratio' : 'Lock aspect ratio'}
-          className={`p-2 rounded-lg transition-colors ${lockAspect ? 'text-violet-400 bg-violet-500/15' : 'text-slate-400 bg-white/5 hover:bg-white/10'}`}
+          type="button"
+          onClick={withHistory(resize.onLockAspectToggle)}
+          aria-pressed={resize.lockAspect}
+          aria-label="Keep Proportions"
+          title="Keep Proportions"
+          className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg bg-raised text-ink-2 hover:bg-raised-hover aria-pressed:bg-selected aria-pressed:text-ink"
         >
-          {lockAspect ? <Lock className="w-3.5 h-3.5" /> : <Unlock className="w-3.5 h-3.5" />}
+          {resize.lockAspect ? <Lock className="h-4 w-4" aria-hidden="true" /> : <Unlock className="h-4 w-4" aria-hidden="true" />}
         </button>
         <div className="flex-1">
-          <label className="text-xs text-slate-400 mb-1 block">Height</label>
-          <input
-            type="number" min={1} value={height} onChange={onHeightChange}
-            className="w-full bg-black/30 border border-white/10 rounded-lg px-3 py-2 text-sm text-slate-200 outline-none focus:border-violet-400 transition-colors"
-          />
+          <label htmlFor={`${idPrefix}-height`} className={fieldLabel}>Height</label>
+          <input id={`${idPrefix}-height`} type="number" min={1} value={resize.height} onChange={number(resize.onHeightChange)} className={field} />
         </div>
-        <select
-          value={unit} onChange={onUnitChange}
-          className="bg-black/30 border border-white/10 rounded-lg px-2 py-2 text-sm text-slate-300 outline-none focus:border-violet-400 transition-colors"
-        >
-          <option value="px">px</option>
-          <option value="%">%</option>
-        </select>
+        <div className="w-[4.5rem] shrink-0">
+          <label htmlFor={`${idPrefix}-unit`} className={fieldLabel}>Unit</label>
+          <select
+            id={`${idPrefix}-unit`}
+            value={resize.unit}
+            onChange={withHistory((e: React.ChangeEvent<HTMLSelectElement>) => resize.onUnitChange(e.target.value as ResizeUnit))}
+            className={`${field} px-2`}
+          >
+            <option value="px">px</option>
+            <option value="%">%</option>
+          </select>
+        </div>
       </div>
 
-      {unit === 'px' && (
-        <div className="flex gap-2">
-          {(['fit', 'stretch', 'crop'] as ResizeMode[]).map((m) => (
-            <button
-              key={m} onClick={() => onModeChange(m)}
-              className={`flex-1 py-1.5 text-xs rounded-lg capitalize transition-colors ${
-                mode === m ? 'bg-violet-600 text-white' : 'bg-white/5 text-slate-400 hover:bg-white/10'
-              }`}
-            >
-              {m}
-            </button>
-          ))}
-        </div>
-      )}
-
-      {outDims && (
-        <p className="text-xs text-slate-400">
-          Output: <span className="text-violet-300 font-mono">{outDims.w} × {outDims.h} px</span>
-        </p>
+      {resize.unit === 'px' && (
+        <Segmented label="Resize Mode" options={MODES} value={resize.mode} onChange={withHistory(resize.onModeChange)} />
       )}
     </div>
   );
