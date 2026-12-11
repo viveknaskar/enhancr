@@ -37,7 +37,7 @@ export function ImagePreview({ src, edits, background }: Props) {
     return () => observer.disconnect();
   }, []);
 
-  const { crop, resize, rotation, flipH, flipV, filters } = edits;
+  const { crop, resize, rotation, flipH, flipV, straighten, filters } = edits;
 
   useEffect(() => {
     const canvas = canvasRef.current;
@@ -47,7 +47,7 @@ export function ImagePreview({ src, edits, background }: Props) {
     let timer: number | undefined;
     const frame = requestAnimationFrame(() => {
       const dpr = window.devicePixelRatio || 1;
-      const rendered = renderImage(canvas, image, { crop, resize, rotation, flipH, flipV, filters }, {
+      const rendered = renderImage(canvas, image, { crop, resize, rotation, flipH, flipV, straighten, filters }, {
         maxSize: { w: box.w * dpr, h: box.h * dpr },
       });
       if (!rendered) return;
@@ -76,7 +76,7 @@ export function ImagePreview({ src, edits, background }: Props) {
       window.clearTimeout(timer);
       abort.abort();
     };
-  }, [image, box, crop, resize, rotation, flipH, flipV, filters, background]);
+  }, [image, box, crop, resize, rotation, flipH, flipV, straighten, filters, background]);
 
   return <canvas ref={canvasRef} role="img" aria-label="Preview" className="h-full w-full object-contain" />;
 }

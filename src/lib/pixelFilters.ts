@@ -1,4 +1,5 @@
 import type { FilterState } from '../types';
+import { applyCurve, temperatureGains, toneCurve } from './tone';
 
 /**
  * The image filters as plain pixel math, for browsers whose canvas ignores
@@ -41,7 +42,10 @@ function applyColor(data: Uint8ClampedArray, f: FilterState) {
   if (f.saturation !== 100) matrices.push(saturateMatrix(f.saturation / 100));
   if (f.sepia !== 0) matrices.push(sepiaMatrix(f.sepia / 100));
   if (f.grayscale !== 0) matrices.push(grayscaleMatrix(f.grayscale / 100));
-  if (brightness === 1 && contrast === 1 && matrices.length === 0) return;
+  const toned = f.temperature !== 0 || f.shadows !== 0 || f.highlights !== 0;
+  const [tr, tg, tb] = temperatureGains(f.temperature);
+  const curve = toneCurve(f.shadows, f.highlights);
+  if (brightness === 1 && contrast === 1 && !toned && matrices.length === 0) return;
 
   for (let i = 0; i < data.length; i += 4) {
     let r = clamp01((data[i] / 255) * brightness);
@@ -50,6 +54,11 @@ function applyColor(data: Uint8ClampedArray, f: FilterState) {
     r = clamp01((r - 0.5) * contrast + 0.5);
     g = clamp01((g - 0.5) * contrast + 0.5);
     b = clamp01((b - 0.5) * contrast + 0.5);
+    if (toned) {
+      r = clamp01(applyCurve(clamp01(r * tr), curve));
+      g = clamp01(applyCurve(clamp01(g * tg), curve));
+      b = clamp01(applyCurve(clamp01(b * tb), curve));
+    }
     for (const m of matrices) {
       const nr = clamp01(m[0] * r + m[1] * g + m[2] * b);
       const ng = clamp01(m[3] * r + m[4] * g + m[5] * b);

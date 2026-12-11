@@ -56,4 +56,41 @@ describe('useTransform', () => {
     expect(result.current.rotation).toBe(0);
     expect(result.current.flipH).toBe(false);
   });
+
+  describe('straighten', () => {
+    it('turns by the angle shown, up to 45° either way', () => {
+      const { result } = renderHook(() => useTransform());
+      act(() => result.current.setShownStraighten(10));
+      expect(result.current.straighten).toBe(10);
+      expect(result.current.shownStraighten).toBe(10);
+      act(() => result.current.setShownStraighten(60));
+      expect(result.current.straighten).toBe(45);
+    });
+
+    it('turns the source the other way when the image is mirrored', () => {
+      const { result } = renderHook(() => useTransform());
+      act(() => result.current.toggleFlipH());
+      act(() => result.current.setShownStraighten(10));
+      expect(result.current.straighten).toBe(-10);
+      expect(result.current.shownStraighten).toBe(10);
+    });
+
+    it('mirrors a straightened image along with it', () => {
+      const { result } = renderHook(() => useTransform());
+      act(() => result.current.setShownStraighten(10));
+      act(() => result.current.toggleFlipV());
+      expect(result.current.straighten).toBe(10);
+      expect(result.current.shownStraighten).toBe(-10);
+    });
+
+    it('is cleared by reset and brought back by restore', () => {
+      const { result } = renderHook(() => useTransform());
+      act(() => result.current.setShownStraighten(10));
+      act(() => result.current.reset());
+      expect(result.current.straighten).toBe(0);
+      act(() => result.current.restoreTransform(90, false, false, -7.5));
+      expect(result.current.straighten).toBe(-7.5);
+      expect(result.current.rotation).toBe(90);
+    });
+  });
 });

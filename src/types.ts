@@ -1,7 +1,7 @@
 export type AppMode = 'edit' | 'convert' | 'reduce' | 'split';
 export type ResizeMode = 'fit' | 'stretch' | 'crop';
 export type ResizeUnit = 'px' | '%';
-export type ExportFormat = 'auto' | 'jpg' | 'png' | 'webp';
+export type ExportFormat = 'auto' | 'jpg' | 'png' | 'webp' | 'avif';
 
 export interface FilterState {
   brightness: number;
@@ -9,6 +9,12 @@ export interface FilterState {
   saturation: number;
   sepia: number;
   grayscale: number;
+  /** −100 (cooler) to 100 (warmer). */
+  temperature: number;
+  /** −100 to 100: darken or lift the darker tones. */
+  shadows: number;
+  /** −100 to 100: darken or lift the brighter tones. */
+  highlights: number;
   blur: number;
   sharpen: number;
   denoise: number;
@@ -21,6 +27,9 @@ export const FILTER_DEFAULTS: FilterState = {
   saturation: 100,
   sepia: 0,
   grayscale: 0,
+  temperature: 0,
+  shadows: 0,
+  highlights: 0,
   blur: 0,
   sharpen: 0,
   denoise: 0,
@@ -57,6 +66,8 @@ export interface EditSnapshot {
   rotation: number;
   flipH: boolean;
   flipV: boolean;
+  /** Fine rotation in degrees, applied to the source before flips and quarter turns. */
+  straighten: number;
   crop: CropRect;
   resize: ResizeState;
   /** Reduce mode has its own resize settings. */

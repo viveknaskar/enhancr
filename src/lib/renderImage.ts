@@ -1,5 +1,6 @@
 import type { CropRect, FilterState, ResizeState } from '../types';
 import { buildFilterString } from '../hooks/useFilters';
+import { straightenScale } from './straighten';
 
 interface Size { w: number; h: number; }
 
@@ -9,6 +10,8 @@ export interface ImageEdits {
   rotation: number;
   flipH: boolean;
   flipV: boolean;
+  /** Degrees clockwise, applied to the source before flips and quarter turns. */
+  straighten: number;
   filters: FilterState;
 }
 
@@ -101,6 +104,27 @@ export function fillBackground(ctx: CanvasRenderingContext2D, color: string | un
 }
 
 /**
+ * The source turned by `degrees` and enlarged to fill its frame, drawn at
+ * `resolution` of its full size: the preview needs no more than it shows.
+ * Unturned, the source itself. Null when the browser can't provide a canvas.
+ */
+function straightenSource(img: HTMLImageElement, degrees: number, resolution: number) {
+  if (degrees === 0) return { source: img as CanvasImageSource, scale: 1 };
+  const frame = document.createElement('canvas');
+  frame.width = Math.max(1, Math.round(img.naturalWidth * resolution));
+  frame.height = Math.max(1, Math.round(img.naturalHeight * resolution));
+  const ctx = frame.getContext('2d');
+  if (!ctx) return null;
+  const zoom = straightenScale(degrees, img.naturalWidth, img.naturalHeight);
+  ctx.imageSmoothingQuality = 'high';
+  ctx.translate(frame.width / 2, frame.height / 2);
+  ctx.rotate((degrees * Math.PI) / 180);
+  ctx.scale(zoom, zoom);
+  ctx.drawImage(img, -frame.width / 2, -frame.height / 2, frame.width, frame.height);
+  return { source: frame as CanvasImageSource, scale: frame.width / img.naturalWidth };
+}
+
+/**
  * Draw the edited image. The preview and the export both go through here, so
  * they can't drift apart. Noise reduction, pixel filters for browsers that
  * need them, and the background are separate steps the caller finishes.
@@ -126,12 +150,16 @@ export function renderImage(
   const filters = { ...edits.filters, blur: edits.filters.blur * scale };
   const useCanvasFilter = canvasFiltersWork();
 
+  const straightened = straightenSource(img, edits.straighten, Math.min(1, Math.max(w / src.w, h / src.h)));
+  if (!straightened) return null;
+  const { source, scale: k } = straightened;
+
   ctx.save();
   ctx.translate(canvas.width / 2, canvas.height / 2);
   ctx.rotate((edits.rotation * Math.PI) / 180);
   ctx.scale(edits.flipH ? -1 : 1, edits.flipV ? -1 : 1);
   if (useCanvasFilter) ctx.filter = buildFilterString(filters);
-  ctx.drawImage(img, src.x, src.y, src.w, src.h, -w / 2, -h / 2, w, h);
+  ctx.drawImage(source, src.x * k, src.y * k, src.w * k, src.h * k, -w / 2, -h / 2, w, h);
   ctx.restore();
   return { ctx, pendingFilters: useCanvasFilter ? null : filters };
 }

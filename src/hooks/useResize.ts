@@ -83,6 +83,25 @@ export function useResize(defaultPercent?: number) {
     return rotation === 90 || rotation === 270 ? { w: outH, h: outW } : { w: outW, h: outH };
   }, [originalDimensions, enabled, unit, width, height, mode]);
 
+  /** Scale both sides to `percent` of the original. */
+  const setPercent = useCallback((percent: number) => {
+    setEnabled(true);
+    setUnit('%');
+    setWidth(percent);
+    setHeight(percent);
+    setLockAspect(true);
+  }, []);
+
+  /** Set an exact size, filled by trimming the edges rather than stretching. */
+  const setSize = useCallback((w: number, h: number) => {
+    setEnabled(true);
+    setUnit('px');
+    setWidth(w);
+    setHeight(h);
+    setMode('crop');
+    setLockAspect(false);
+  }, []);
+
   const restoreResize = useCallback((state: ResizeState) => {
     setEnabled(state.enabled);
     setWidth(state.width);
@@ -99,6 +118,6 @@ export function useResize(defaultPercent?: number) {
     originalDimensions,
     init, reset,
     handleWidthChange, handleHeightChange, handleUnitChange,
-    getOutputDimensions, restoreResize,
+    getOutputDimensions, restoreResize, setPercent, setSize,
   };
 }

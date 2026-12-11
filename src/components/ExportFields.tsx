@@ -19,7 +19,7 @@ export interface ExportSettings {
   onQualityEditStart: () => void;
 }
 
-const FORMAT_LABEL: Record<ExportFormat, string> = { auto: 'Auto', jpg: 'JPG', png: 'PNG', webp: 'WebP' };
+const FORMAT_LABEL: Record<ExportFormat, string> = { auto: 'Auto', jpg: 'JPG', png: 'PNG', webp: 'WebP', avif: 'AVIF' };
 
 interface Props {
   /** Prefix for element ids, unique to the mode showing these fields. */

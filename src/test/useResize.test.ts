@@ -172,4 +172,20 @@ describe('useResize', () => {
     expect(result.current.mode).toBe('crop');
     expect(result.current.lockAspect).toBe(false);
   });
+
+  it('scales to a percentage in one step', () => {
+    const { result } = renderHook(() => useResize());
+    act(() => result.current.init(1200, 800));
+    act(() => result.current.setPercent(50));
+    expect(result.current).toMatchObject({ enabled: true, unit: '%', width: 50, height: 50, lockAspect: true });
+    expect(result.current.getOutputDimensions(0)).toEqual({ w: 600, h: 400 });
+  });
+
+  it('sets an exact size that fills it without stretching', () => {
+    const { result } = renderHook(() => useResize());
+    act(() => result.current.init(1200, 800));
+    act(() => result.current.setSize(1080, 1350));
+    expect(result.current).toMatchObject({ enabled: true, unit: 'px', width: 1080, height: 1350, mode: 'crop', lockAspect: false });
+    expect(result.current.getOutputDimensions(0)).toEqual({ w: 1080, h: 1350 });
+  });
 });

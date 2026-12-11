@@ -61,4 +61,22 @@ describe('medianDenoise', () => {
     medianDenoise(img.data, 3, 3, 1);
     expect(rgb(img, 4)).toEqual([50, 50, 50]);
   });
+
+  describe('temperature and tones', () => {
+    const grey = (v: number) => new Uint8ClampedArray([v, v, v, 255]);
+    const run = (data: Uint8ClampedArray, f: Partial<typeof FILTER_DEFAULTS>) => { applyFilters(data, 1, 1, { ...FILTER_DEFAULTS, ...f }); return Array.from(data); };
+
+    it('warms a grey by raising red and lowering blue', () => {
+      const [r, g, b] = run(grey(128), { temperature: 100 });
+      expect(r).toBeGreaterThan(135);
+      expect(g).toBe(128);
+      expect(b).toBeLessThan(121);
+    });
+
+    it('lifts shadows and leaves white alone', () => {
+      expect(run(grey(85), { shadows: 100 })[0]).toBeGreaterThan(115);
+      expect(run(grey(255), { shadows: 100 })[0]).toBe(255);
+      expect(run(grey(170), { highlights: -100 })[0]).toBeLessThan(140);
+    });
+  });
 });

@@ -247,3 +247,65 @@ describe('App — controls', () => {
     expect(flipped()).toBe(true);
   });
 });
+
+describe('App — new controls', () => {
+  const field = (name: string) => screen.getByLabelText(name, { selector: 'input,select' }) as HTMLInputElement;
+  const turnOnResize = () => fireEvent.click(screen.getByRole('switch', { name: 'Resize' }));
+
+  it('offers AVIF only where the browser can save it', async () => {
+    render(<App />);
+    await loadImage();
+    fireEvent.click(within(group('Mode')).getByRole('button', { name: 'Convert' }));
+    expect(within(group('Format')).queryByRole('button', { name: 'AVIF' })).toBeNull();
+  });
+
+  it('offers AVIF when the browser can save it', async () => {
+    vi.spyOn(HTMLCanvasElement.prototype, 'toDataURL').mockReturnValue('data:image/avif;base64,AAAA');
+    render(<App />);
+    await loadImage();
+    fireEvent.click(within(group('Mode')).getByRole('button', { name: 'Convert' }));
+    fireEvent.click(within(group('Format')).getByRole('button', { name: 'AVIF' }));
+    expect(button('Download AVIF')).toBeInTheDocument();
+  });
+
+  it('scales by a quick percentage', async () => {
+    render(<App />);
+    await loadImage();
+    turnOnResize();
+    fireEvent.click(within(group('Scale')).getByRole('button', { name: '50%' }));
+    expect(field('Width')).toHaveValue(50);
+    expect(field('Unit')).toHaveValue('%');
+    expect(screen.getByText(/→ 600 × 400/)).toBeInTheDocument();
+  });
+
+  it('applies a size preset that fills the size, and warns about enlarging', async () => {
+    render(<App />);
+    await loadImage();
+    turnOnResize();
+    fireEvent.change(field('Size Preset'), { target: { value: '1920x1080' } });
+    expect([field('Width').value, field('Height').value]).toEqual(['1920', '1080']);
+    expect(within(group('Resize Mode')).getByRole('button', { name: 'Fill' })).toHaveAttribute('aria-pressed', 'true');
+    expect(screen.getByText(/larger than the original/i)).toBeInTheDocument();
+  });
+
+  it('adjusts temperature and tones, with undo', async () => {
+    render(<App />);
+    await loadImage();
+    for (const name of ['Temperature', 'Shadows', 'Highlights']) {
+      expect(slider(name)).toHaveAttribute('min', '-100');
+      expect(slider(name)).toHaveValue('0');
+    }
+    fireEvent.change(slider('Temperature'), { target: { value: '30' } });
+    fireEvent.click(button('Undo'));
+    expect(slider('Temperature')).toHaveValue('0');
+  });
+
+  it('straightens, with undo', async () => {
+    render(<App />);
+    await loadImage();
+    fireEvent.change(slider('Straighten'), { target: { value: '5' } });
+    expect(slider('Straighten')).toHaveValue('5');
+    fireEvent.click(button('Undo'));
+    expect(slider('Straighten')).toHaveValue('0');
+  });
+});

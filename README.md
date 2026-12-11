@@ -33,12 +33,12 @@ A browser-based image editor with four dedicated modes: Edit, Convert, Reduce, a
 
 | Category | Controls |
 |---|---|
-| Color Adjustments | Brightness, Contrast, Saturation (0–200%), Sepia, Grayscale (0–100%) |
+| Color Adjustments | Brightness, Contrast, Saturation (0–200%), Highlights, Shadows, Temperature (−100 to +100), Sepia, Grayscale (0–100%) |
 | Detail | Sharpen, Noise Reduction, Blur |
-| Transform | Rotate 90° left/right, Flip horizontal/vertical |
+| Transform | Rotate 90° left/right, Flip horizontal/vertical, Straighten (±45°, zooming in so no corners are left empty) |
 | Crop | Interactive crop box with 8 handles and rule-of-thirds grid, aspect ratios (Original, 1:1, 4:5, 2:3, 9:16, 3:2, 16:9), works on touch screens |
-| Resize | Custom dimensions (px or %), Fit / Stretch / Fill modes, Keep Proportions lock |
-| Export | Format (Auto / JPG / PNG / WebP), JPEG quality, custom filename, background color |
+| Resize | Custom dimensions (px or %), 25/50/75/100% shortcuts, size presets (4K, 1080p, 720p, social posts, link preview, profile picture), Fit / Stretch / Fill modes, Keep Proportions lock, a warning when enlarging |
+| Export | Format (Auto / JPG / PNG / WebP, plus AVIF in browsers that can save it), quality, custom filename, background color |
 
 - **Real-time preview** — filters, transforms, and crop overlay update instantly
 - **Visual crop tool** — drag the crop box to position, drag handles to resize; the area outside the selection is dimmed and a live pixel-dimension label updates as you adjust

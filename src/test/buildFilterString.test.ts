@@ -35,4 +35,17 @@ describe('buildFilterString', () => {
     const result = buildFilterString({ ...FILTER_DEFAULTS, blur: 4 });
     expect(result).toContain('blur(4px)');
   });
+
+  it('adds temperature and tones as an sRGB SVG filter, before saturation', () => {
+    const value = buildFilterString({ ...FILTER_DEFAULTS, temperature: 50, shadows: 20 });
+    const svg = atob(value.match(/base64,([^#]+)#tone/)![1]);
+    expect(svg).toContain('color-interpolation-filters="sRGB"');
+    expect(svg).toContain('feColorMatrix');
+    expect(svg).toContain('feComponentTransfer');
+    expect(value.indexOf('#tone')).toBeLessThan(value.indexOf('saturate('));
+  });
+
+  it('leaves the tone filter out when temperature and tones are unchanged', () => {
+    expect(buildFilterString(FILTER_DEFAULTS)).not.toContain('#tone');
+  });
 });

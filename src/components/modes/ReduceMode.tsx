@@ -21,6 +21,8 @@ interface Props {
   resize: ResizeSettings;
   exportSettings: ExportSettings;
   withHistory: WithHistory;
+  /** Whether this browser can save AVIF. */
+  canSaveAvif: boolean;
 }
 
 const FORMATS: ExportFormat[] = ['jpg', 'png', 'webp'];
@@ -36,7 +38,7 @@ function savings(original: number | null, estimate: number | null) {
 
 export function ReduceMode({
   hasImage, sourceFormatLabel, outputFormatLabel, originalDimensions, outDims,
-  fileSize, estimatedSize, resize, exportSettings, withHistory,
+  fileSize, estimatedSize, resize, exportSettings, withHistory, canSaveAvif,
 }: Props) {
   return (
     <div className="space-y-3">
@@ -48,7 +50,7 @@ export function ReduceMode({
             { label: 'Reduced', value: `${dims(outDims)} ${outputFormatLabel}`, detail: savings(fileSize, estimatedSize) },
           ]} />
         )}
-        <ExportFields idPrefix="reduce" formats={FORMATS} settings={exportSettings} fileNamePlaceholder="reduced-image" />
+        <ExportFields idPrefix="reduce" formats={canSaveAvif ? [...FORMATS, 'avif'] : FORMATS} settings={exportSettings} fileNamePlaceholder="reduced-image" />
       </Panel>
       <Panel title="Resize" accessory={<Switch label="Resize" checked={resize.enabled} onToggle={withHistory(resize.onToggle)} />}>
         {resize.enabled

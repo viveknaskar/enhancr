@@ -21,6 +21,7 @@ export function useExport(imageType: string, mode: AppMode) {
     if (format === 'jpg') return 'image/jpeg';
     if (format === 'png') return 'image/png';
     if (format === 'webp') return 'image/webp';
+    if (format === 'avif') return 'image/avif';
     return TRANSPARENT_MIME_TYPES.has(imageType) ? 'image/png' : 'image/jpeg';
   }, [format, imageType]);
 
@@ -28,6 +29,7 @@ export function useExport(imageType: string, mode: AppMode) {
     const mime = getMimeType();
     if (mime === 'image/jpeg') return 'jpg';
     if (mime === 'image/webp') return 'webp';
+    if (mime === 'image/avif') return 'avif';
     return 'png';
   }, [getMimeType]);
 

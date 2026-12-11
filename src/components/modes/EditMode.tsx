@@ -23,6 +23,9 @@ interface Props {
     onRotateRight: () => void;
     onToggleFlipH: () => void;
     onToggleFlipV: () => void;
+    straighten: number;
+    onStraightenChange: (degrees: number) => void;
+    onStraightenStart: () => void;
   };
   crop: {
     active: boolean;
@@ -41,6 +44,8 @@ interface Props {
   exportSettings: ExportSettings;
   withHistory: WithHistory;
   onReset: () => void;
+  /** Whether this browser can save AVIF. */
+  canSaveAvif: boolean;
 }
 
 const PANELS: { value: EditPanel; label: string }[] = [
@@ -52,16 +57,16 @@ const PANELS: { value: EditPanel; label: string }[] = [
 
 const FORMATS: ExportFormat[] = ['auto', 'jpg', 'png', 'webp'];
 
-export function EditMode({ panel, onPanelChange, transform, crop, resize, filters, exportSettings, withHistory, onReset }: Props) {
+export function EditMode({ panel, onPanelChange, transform, crop, resize, filters, exportSettings, withHistory, onReset, canSaveAvif }: Props) {
   // On narrow screens one panel shows at a time; wide screens show them all.
   const shown = (p: EditPanel) => (panel === p ? 'space-y-3' : 'hidden lg:block lg:space-y-3');
 
-  const slider = (key: keyof FilterState, label: string, display: string, max: number, tone: 'warm' | 'cool', step?: number) => (
+  const slider = (key: keyof FilterState, label: string, display: string, max: number, tone: 'warm' | 'cool', step?: number, min = 0) => (
     <SliderRow
       label={label}
       value={filters.values[key]}
       displayValue={display}
-      min={0}
+      min={min}
       max={max}
       step={step}
       tone={tone}
@@ -71,6 +76,7 @@ export function EditMode({ panel, onPanelChange, transform, crop, resize, filter
     />
   );
   const v = filters.values;
+  const signed = (n: number) => (n > 0 ? `+${n}` : `${n}`);
 
   return (
     <div className="space-y-3">
@@ -116,6 +122,19 @@ export function EditMode({ panel, onPanelChange, transform, crop, resize, filter
               </button>
             </div>
           )}
+          <div className="mt-4">
+            <SliderRow
+              label="Straighten"
+              value={transform.straighten}
+              displayValue={`${transform.straighten > 0 ? '+' : ''}${transform.straighten}°`}
+              min={-45}
+              max={45}
+              step={0.5}
+              defaultValue={0}
+              onChange={transform.onStraightenChange}
+              onEditStart={transform.onStraightenStart}
+            />
+          </div>
         </Panel>
 
         <Panel title="Resize" accessory={<Switch label="Resize" checked={resize.enabled} onToggle={withHistory(resize.onToggle)} />}>
@@ -130,6 +149,9 @@ export function EditMode({ panel, onPanelChange, transform, crop, resize, filter
           <div className="space-y-2">
             {slider('brightness', 'Brightness', `${v.brightness}%`, 200, 'warm')}
             {slider('contrast', 'Contrast', `${v.contrast}%`, 200, 'warm')}
+            {slider('highlights', 'Highlights', signed(v.highlights), 100, 'warm', 1, -100)}
+            {slider('shadows', 'Shadows', signed(v.shadows), 100, 'warm', 1, -100)}
+            {slider('temperature', 'Temperature', signed(v.temperature), 100, 'warm', 1, -100)}
             {slider('saturation', 'Saturation', `${v.saturation}%`, 200, 'warm')}
             {slider('sepia', 'Sepia', `${v.sepia}%`, 100, 'warm')}
             {slider('grayscale', 'Grayscale', `${v.grayscale}%`, 100, 'warm')}
@@ -149,7 +171,7 @@ export function EditMode({ panel, onPanelChange, transform, crop, resize, filter
 
       <div className={shown('export')}>
         <Panel title="Export">
-          <ExportFields idPrefix="edit" formats={FORMATS} settings={exportSettings} fileNamePlaceholder="enhanced-image" />
+          <ExportFields idPrefix="edit" formats={canSaveAvif ? [...FORMATS, 'avif'] : FORMATS} settings={exportSettings} fileNamePlaceholder="enhanced-image" />
         </Panel>
       </div>
 

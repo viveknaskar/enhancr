@@ -14,6 +14,7 @@ import { useExport } from './hooks/useExport';
 import { useCrop } from './hooks/useCrop';
 import { useEncodedPreview } from './hooks/useEncodedPreview';
 import { zipFiles } from './lib/zip';
+import { canEncode } from './lib/encodeSupport';
 import { CROP_ASPECTS, CropAspect } from './lib/cropAspect';
 import { ImageUploadZone } from './components/ImageUploadZone';
 import { ActionBar } from './components/ActionBar';
@@ -26,7 +27,7 @@ import { SplitDirection, SplitMode } from './components/modes/SplitMode';
 const NO_RESIZE: ResizeState = { enabled: false, width: 0, height: 0, unit: 'px', mode: 'fit', lockAspect: true };
 
 const NO_EDITS: ImageEdits = {
-  crop: DEFAULT_CROP, resize: NO_RESIZE, rotation: 0, flipH: false, flipV: false, filters: FILTER_DEFAULTS,
+  crop: DEFAULT_CROP, resize: NO_RESIZE, rotation: 0, flipH: false, flipV: false, straighten: 0, filters: FILTER_DEFAULTS,
 };
 
 const MODES: { value: AppMode; label: string }[] = [
@@ -89,15 +90,16 @@ function App() {
     rotation: transform.rotation,
     flipH: transform.flipH,
     flipV: transform.flipV,
+    straighten: transform.straighten,
     // A crop selection only counts once it is applied.
     crop: cropTool.cropMode ? cropTool.getCropBeforeEdit() : cropTool.crop,
     resize: resizeSnapshot(editResize),
     reduceResize: resizeSnapshot(reduceResize),
-  }), [cropTool, editResize, filters.filters, reduceResize, transform.flipH, transform.flipV, transform.rotation]);
+  }), [cropTool, editResize, filters.filters, reduceResize, transform.flipH, transform.flipV, transform.rotation, transform.straighten]);
 
   const applySnapshot = useCallback((snap: EditSnapshot) => {
     filters.restoreFilters(snap.filters);
-    transform.restoreTransform(snap.rotation, snap.flipH, snap.flipV);
+    transform.restoreTransform(snap.rotation, snap.flipH, snap.flipV, snap.straighten);
     cropTool.restoreCrop(snap.crop);
     editResize.restoreResize(snap.resize);
     reduceResize.restoreResize(snap.reduceResize);
@@ -152,20 +154,32 @@ function App() {
   // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [resize.getOutputDimensions, resize.originalDimensions, transform.rotation, cropTool.crop]);
 
+  // The cropped size as shown, to tell when a resize enlarges it.
+  const cropBase = useMemo(() => {
+    const orig = resize.originalDimensions;
+    if (!orig) return null;
+    const w = Math.round(cropTool.crop.w * orig.w);
+    const h = Math.round(cropTool.crop.h * orig.h);
+    return transform.rotation % 180 === 0 ? { w, h } : { w: h, h: w };
+  }, [resize.originalDimensions, cropTool.crop, transform.rotation]);
+
   const outputMime = exportSettings.getMimeType();
   const background = outputMime === 'image/jpeg' ? exportSettings.bgColor : undefined;
-  const quality = (outputMime === 'image/jpeg' || outputMime === 'image/webp') ? filters.filters.quality / 100 : undefined;
+  const quality = outputMime !== 'image/png' ? filters.filters.quality / 100 : undefined;
+  // Checked once: browsers that can't save AVIF quietly save a PNG instead.
+  const canSaveAvif = useMemo(() => canEncode('image/avif'), []);
 
   const { enabled, width, height, unit, mode: resizeMode, lockAspect } = resize;
-  const { rotation, flipH, flipV } = transform;
+  const { rotation, flipH, flipV, straighten } = transform;
   const edits = useMemo((): ImageEdits => ({
     crop: cropTool.crop,
     resize: { enabled, width, height, unit, mode: resizeMode, lockAspect },
     rotation,
     flipH,
     flipV,
+    straighten,
     filters: filters.filters,
-  }), [cropTool.crop, enabled, width, height, unit, resizeMode, lockAspect, rotation, flipH, flipV, filters.filters]);
+  }), [cropTool.crop, enabled, width, height, unit, resizeMode, lockAspect, rotation, flipH, flipV, straighten, filters.filters]);
 
   // Compare shows the untouched image; the crop tool needs the whole image to select from.
   const previewEdits = useMemo((): ImageEdits => {
@@ -176,7 +190,7 @@ function App() {
   }, [edits, showOriginal, mode, cropTool.cropMode]);
 
   const showBgColor = outputMime === 'image/jpeg';
-  const showQuality = outputMime === 'image/jpeg' || outputMime === 'image/webp';
+  const showQuality = outputMime === 'image/jpeg' || outputMime === 'image/webp' || outputMime === 'image/avif';
   const formatLabel = (mime: string) => ({ 'image/jpeg': 'JPG', 'image/webp': 'WebP' }[mime] ?? mime.replace('image/', '').toUpperCase());
   const sourceFormatLabel = formatLabel(imageType);
   const outputFormatLabel = formatLabel(outputMime);
@@ -370,6 +384,10 @@ function App() {
     onUnitChange: resize.handleUnitChange,
     onModeChange: resize.setMode,
     onLockAspectToggle: () => resize.setLockAspect((v) => !v),
+    onPercent: resize.setPercent,
+    // Sizes are given as the image is shown; resize works before any quarter turn.
+    onSize: (w: number, h: number) => (transform.rotation % 180 === 0 ? resize.setSize(w, h) : resize.setSize(h, w)),
+    enlarges: !!(outDims && cropBase && (outDims.w > cropBase.w || outDims.h > cropBase.h)),
   };
 
   const primaryLabel = mode === 'split'
@@ -454,6 +472,9 @@ function App() {
                 onRotateRight: transform.rotateRight,
                 onToggleFlipH: transform.toggleFlipH,
                 onToggleFlipV: transform.toggleFlipV,
+                straighten: transform.shownStraighten,
+                onStraightenChange: transform.setShownStraighten,
+                onStraightenStart: () => history.push(captureSnapshot()),
               }}
               crop={{
                 active: cropTool.cropMode,
@@ -481,6 +502,7 @@ function App() {
               exportSettings={sharedExportSettings}
               withHistory={withHistory}
               onReset={resetAll}
+              canSaveAvif={canSaveAvif}
             />
           )}
 
@@ -492,6 +514,7 @@ function App() {
               fileSize={fileSize}
               estimatedSize={encoded.size}
               exportSettings={sharedExportSettings}
+              canSaveAvif={canSaveAvif}
             />
           )}
 
@@ -507,6 +530,7 @@ function App() {
               resize={resizeSettings}
               exportSettings={sharedExportSettings}
               withHistory={withHistory}
+              canSaveAvif={canSaveAvif}
             />
           )}
 
@@ -519,6 +543,7 @@ function App() {
               splitRows={splitRows}
               setSplitRows={setSplitRows}
               exportSettings={sharedExportSettings}
+              canSaveAvif={canSaveAvif}
             />
           )}
         </aside>
