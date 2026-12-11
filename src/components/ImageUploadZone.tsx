@@ -55,8 +55,9 @@ export function ImageUploadZone({
     ? `bg-[#0a0b0c] ${cropMode ? 'ring-1 ring-inset ring-accent' : ''}`
     : `cursor-pointer border-2 border-dashed ${isDragging ? 'border-accent bg-raised' : 'border-line bg-panel hover:border-ink-3'}`;
 
+  // Compare sits under the photo on narrow screens and over its corner on wide ones.
   return (
-    <div className="flex h-full flex-col">
+    <div className="relative flex h-full flex-col">
       <input
         ref={fileInputRef}
         type="file"
@@ -98,22 +99,6 @@ export function ImageUploadZone({
                 />
               )}
             </div>
-            {!isProcessing && !cropMode && mode === 'edit' && (
-              <button
-                type="button"
-                onPointerDown={() => setShowOriginal(true)}
-                onPointerUp={() => setShowOriginal(false)}
-                onPointerLeave={() => setShowOriginal(false)}
-                onPointerCancel={() => setShowOriginal(false)}
-                onKeyDown={(e) => { if (e.key === ' ' || e.key === 'Enter') setShowOriginal(true); }}
-                onKeyUp={() => setShowOriginal(false)}
-                onBlur={() => setShowOriginal(false)}
-                className="chip absolute bottom-3 right-3 h-8 select-none rounded-lg px-3 text-xs font-medium text-ink hover:text-white"
-                aria-label={showOriginal ? 'Showing original' : 'Hold to compare original'}
-              >
-                {showOriginal ? 'Original' : 'Compare'}
-              </button>
-            )}
             {isProcessing && (
               <div role="status" className="absolute inset-0 flex flex-col items-center justify-center gap-3 bg-black/50">
                 <svg className="h-8 w-8 animate-spin text-ink" viewBox="0 0 24 24" fill="none" aria-hidden="true">
@@ -138,16 +123,32 @@ export function ImageUploadZone({
       </div>
 
       {selectedImage && (
-        <div className="flex h-9 shrink-0 items-center justify-between gap-3 pt-1">
+        <div className="flex h-9 shrink-0 items-center gap-3 pt-1 coarse:h-12">
           <button type="button" onClick={onReplaceClick} className="-ml-2 h-8 rounded-md px-2 text-xs text-ink-2 hover:bg-raised hover:text-ink">
             Replace image
           </button>
           {outDims && (
-            <span className="text-xs tabular-nums text-ink-2">
+            <span className="ml-auto text-xs tabular-nums text-ink-2">
               {originalDimensions?.w} × {originalDimensions?.h}
               {sizeChanged && <span className="text-ink"> → {outDims.w} × {outDims.h}</span>}
               {' '}px
             </span>
+          )}
+          {!isProcessing && !cropMode && mode === 'edit' && (
+            <button
+              type="button"
+              onPointerDown={() => setShowOriginal(true)}
+              onPointerUp={() => setShowOriginal(false)}
+              onPointerLeave={() => setShowOriginal(false)}
+              onPointerCancel={() => setShowOriginal(false)}
+              onKeyDown={(e) => { if (e.key === ' ' || e.key === 'Enter') setShowOriginal(true); }}
+              onKeyUp={() => setShowOriginal(false)}
+              onBlur={() => setShowOriginal(false)}
+              className="h-8 shrink-0 select-none rounded-lg bg-raised px-3 text-xs font-medium text-ink hover:bg-raised-hover lg:absolute lg:bottom-12 lg:right-3 lg:bg-[var(--chip)] lg:hover:bg-[var(--chip)] lg:hover:text-white"
+              aria-label={showOriginal ? 'Showing original' : 'Hold to compare original'}
+            >
+              {showOriginal ? 'Original' : 'Compare'}
+            </button>
           )}
         </div>
       )}
