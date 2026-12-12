@@ -6,7 +6,11 @@ export default defineConfig({
   base: '/enhancr/',
   plugins: [react()],
   optimizeDeps: {
-    exclude: ['lucide-react'],
+    // The AVIF encoder loads its WebAssembly relative to its own files.
+    exclude: ['lucide-react', '@jsquash/avif'],
+  },
+  worker: {
+    format: 'es',
   },
   test: {
     environment: 'jsdom',

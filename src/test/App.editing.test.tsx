@@ -252,15 +252,7 @@ describe('App — new controls', () => {
   const field = (name: string) => screen.getByLabelText(name, { selector: 'input,select' }) as HTMLInputElement;
   const turnOnResize = () => fireEvent.click(screen.getByRole('switch', { name: 'Resize' }));
 
-  it('offers AVIF only where the browser can save it', async () => {
-    render(<App />);
-    await loadImage();
-    fireEvent.click(within(group('Mode')).getByRole('button', { name: 'Convert' }));
-    expect(within(group('Format')).queryByRole('button', { name: 'AVIF' })).toBeNull();
-  });
-
-  it('offers AVIF when the browser can save it', async () => {
-    vi.spyOn(HTMLCanvasElement.prototype, 'toDataURL').mockReturnValue('data:image/avif;base64,AAAA');
+  it('offers AVIF in every browser', async () => {
     render(<App />);
     await loadImage();
     fireEvent.click(within(group('Mode')).getByRole('button', { name: 'Convert' }));

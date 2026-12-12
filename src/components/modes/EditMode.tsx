@@ -44,8 +44,6 @@ interface Props {
   exportSettings: ExportSettings;
   withHistory: WithHistory;
   onReset: () => void;
-  /** Whether this browser can save AVIF. */
-  canSaveAvif: boolean;
 }
 
 const PANELS: { value: EditPanel; label: string }[] = [
@@ -55,9 +53,9 @@ const PANELS: { value: EditPanel; label: string }[] = [
   { value: 'export', label: 'Export' },
 ];
 
-const FORMATS: ExportFormat[] = ['auto', 'jpg', 'png', 'webp'];
+const FORMATS: ExportFormat[] = ['auto', 'jpg', 'png', 'webp', 'avif'];
 
-export function EditMode({ panel, onPanelChange, transform, crop, resize, filters, exportSettings, withHistory, onReset, canSaveAvif }: Props) {
+export function EditMode({ panel, onPanelChange, transform, crop, resize, filters, exportSettings, withHistory, onReset }: Props) {
   // On narrow screens one panel shows at a time; wide screens show them all.
   const shown = (p: EditPanel) => (panel === p ? 'space-y-3' : 'hidden lg:block lg:space-y-3');
 
@@ -171,7 +169,7 @@ export function EditMode({ panel, onPanelChange, transform, crop, resize, filter
 
       <div className={shown('export')}>
         <Panel title="Export">
-          <ExportFields idPrefix="edit" formats={canSaveAvif ? [...FORMATS, 'avif'] : FORMATS} settings={exportSettings} fileNamePlaceholder="enhanced-image" />
+          <ExportFields idPrefix="edit" formats={FORMATS} settings={exportSettings} fileNamePlaceholder="enhanced-image" />
         </Panel>
       </div>
 

@@ -75,4 +75,19 @@ describe('useEncodedPreview', () => {
     unmount();
     expect(URL.revokeObjectURL).toHaveBeenCalledWith('blob:preview-2');
   });
+
+  it('encodes with the given encoder, and cancels a result settings have replaced', async () => {
+    const signals: AbortSignal[] = [];
+    const encode = vi.fn(async (_c: HTMLCanvasElement, _m: string, _q: number | undefined, signal: AbortSignal) => {
+      signals.push(signal);
+      return new Blob([new Uint8Array(7)], { type: 'image/avif' });
+    });
+    const render = vi.fn(async () => canvas(1));
+    const { result, rerender } = renderHook(({ quality }) => useEncodedPreview({ enabled: true, render, mime: 'image/avif', quality, encode }), { initialProps: { quality: 0.5 } });
+    await settle();
+    expect(encode).toHaveBeenCalledWith(expect.anything(), 'image/avif', 0.5, expect.any(AbortSignal));
+    expect(result.current.size).toBe(7);
+    rerender({ quality: 0.4 });
+    expect(signals[0].aborted).toBe(true);
+  });
 });

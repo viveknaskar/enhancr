@@ -14,7 +14,7 @@ import { useExport } from './hooks/useExport';
 import { useCrop } from './hooks/useCrop';
 import { useEncodedPreview } from './hooks/useEncodedPreview';
 import { zipFiles } from './lib/zip';
-import { canEncode } from './lib/encodeSupport';
+import { encodeImage } from './lib/encodeImage';
 import { CROP_ASPECTS, CropAspect } from './lib/cropAspect';
 import { ImageUploadZone } from './components/ImageUploadZone';
 import { ActionBar } from './components/ActionBar';
@@ -166,8 +166,6 @@ function App() {
   const outputMime = exportSettings.getMimeType();
   const background = outputMime === 'image/jpeg' ? exportSettings.bgColor : undefined;
   const quality = outputMime !== 'image/png' ? filters.filters.quality / 100 : undefined;
-  // Checked once: browsers that can't save AVIF quietly save a PNG instead.
-  const canSaveAvif = useMemo(() => canEncode('image/avif'), []);
 
   const { enabled, width, height, unit, mode: resizeMode, lockAspect } = resize;
   const { rotation, flipH, flipV, straighten } = transform;
@@ -276,9 +274,7 @@ function App() {
     return canvas;
   }, [selectedImage, edits, background]);
 
-  const toBlob = (canvas: HTMLCanvasElement) => new Promise<Blob>((resolve, reject) => {
-    canvas.toBlob((blob) => (blob ? resolve(blob) : reject(new Error('The browser couldn’t save this format. Try PNG.'))), outputMime, quality);
-  });
+  const toBlob = (canvas: HTMLCanvasElement) => encodeImage(canvas, outputMime, quality, unmountRef.current.signal);
 
   const save = (blob: Blob, name: string) => {
     const url = URL.createObjectURL(blob);
@@ -343,6 +339,7 @@ function App() {
     render: renderProcessedCanvas,
     mime: outputMime,
     quality,
+    encode: encodeImage,
   });
   const showEncoded = encoded.url !== null && !showOriginal && (mode === 'convert' || mode === 'reduce');
 
@@ -502,7 +499,6 @@ function App() {
               exportSettings={sharedExportSettings}
               withHistory={withHistory}
               onReset={resetAll}
-              canSaveAvif={canSaveAvif}
             />
           )}
 
@@ -514,7 +510,6 @@ function App() {
               fileSize={fileSize}
               estimatedSize={encoded.size}
               exportSettings={sharedExportSettings}
-              canSaveAvif={canSaveAvif}
             />
           )}
 
@@ -530,7 +525,6 @@ function App() {
               resize={resizeSettings}
               exportSettings={sharedExportSettings}
               withHistory={withHistory}
-              canSaveAvif={canSaveAvif}
             />
           )}
 
@@ -543,7 +537,6 @@ function App() {
               splitRows={splitRows}
               setSplitRows={setSplitRows}
               exportSettings={sharedExportSettings}
-              canSaveAvif={canSaveAvif}
             />
           )}
         </aside>

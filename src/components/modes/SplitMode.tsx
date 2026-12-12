@@ -12,7 +12,7 @@ const DIRECTIONS: { value: SplitDirection; label: string }[] = [
   { value: 'grid', label: 'Grid' },
 ];
 
-const FORMATS: ExportFormat[] = ['png', 'jpg', 'webp'];
+const FORMATS: ExportFormat[] = ['png', 'jpg', 'webp', 'avif'];
 export const MAX_PIECES_PER_SIDE = 12;
 
 interface Props {
@@ -23,8 +23,6 @@ interface Props {
   splitRows: number;
   setSplitRows: (v: number) => void;
   exportSettings: ExportSettings;
-  /** Whether this browser can save AVIF. */
-  canSaveAvif: boolean;
 }
 
 function CountField({ id, label, value, onChange }: { id: string; label: string; value: number; onChange: (v: number) => void }) {
@@ -45,7 +43,7 @@ function CountField({ id, label, value, onChange }: { id: string; label: string;
 }
 
 export function SplitMode({
-  splitDirection, setSplitDirection, splitColumns, setSplitColumns, splitRows, setSplitRows, exportSettings, canSaveAvif,
+  splitDirection, setSplitDirection, splitColumns, setSplitColumns, splitRows, setSplitRows, exportSettings,
 }: Props) {
   return (
     <Panel title="Split">
@@ -64,7 +62,7 @@ export function SplitMode({
           )}
         </div>
         <p className={hint}>Up to {MAX_PIECES_PER_SIDE} per side.</p>
-        <ExportFields idPrefix="split" formats={canSaveAvif ? [...FORMATS, 'avif'] : FORMATS} settings={exportSettings} fileNamePlaceholder="split-image" />
+        <ExportFields idPrefix="split" formats={FORMATS} settings={exportSettings} fileNamePlaceholder="split-image" />
       </div>
     </Panel>
   );

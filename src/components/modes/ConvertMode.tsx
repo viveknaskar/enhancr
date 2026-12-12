@@ -12,13 +12,11 @@ interface Props {
   fileSize: number | null;
   estimatedSize: number | null;
   exportSettings: ExportSettings;
-  /** Whether this browser can save AVIF. */
-  canSaveAvif: boolean;
 }
 
-const FORMATS: ExportFormat[] = ['jpg', 'png', 'webp'];
+const FORMATS: ExportFormat[] = ['jpg', 'png', 'webp', 'avif'];
 
-export function ConvertMode({ hasImage, sourceFormatLabel, outputFormatLabel, fileSize, estimatedSize, exportSettings, canSaveAvif }: Props) {
+export function ConvertMode({ hasImage, sourceFormatLabel, outputFormatLabel, fileSize, estimatedSize, exportSettings }: Props) {
   return (
     <Panel title="Convert">
       <p className={`${hint} mb-4`}>Choose a format and download a converted copy. Changes made in Edit are included, and the preview shows the converted file.</p>
@@ -28,7 +26,7 @@ export function ConvertMode({ hasImage, sourceFormatLabel, outputFormatLabel, fi
           { label: 'Converted', value: outputFormatLabel, detail: estimatedSize !== null ? `about ${formatBytes(estimatedSize)}` : 'Estimating…' },
         ]} />
       )}
-      <ExportFields idPrefix="convert" formats={canSaveAvif ? [...FORMATS, 'avif'] : FORMATS} settings={exportSettings} fileNamePlaceholder="converted-image" />
+      <ExportFields idPrefix="convert" formats={FORMATS} settings={exportSettings} fileNamePlaceholder="converted-image" />
     </Panel>
   );
 }
