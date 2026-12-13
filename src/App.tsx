@@ -12,6 +12,7 @@ import { useTransform } from './hooks/useTransform';
 import { useResize } from './hooks/useResize';
 import { useExport } from './hooks/useExport';
 import { useCrop } from './hooks/useCrop';
+import { usePersistentState } from './hooks/usePersistentState';
 import { EncodedFile, useEncodedPreview } from './hooks/useEncodedPreview';
 import { zipFiles } from './lib/zip';
 import { encodeImage } from './lib/encodeImage';
@@ -20,6 +21,7 @@ import { canCopyImages, copyImage, pastedFile } from './lib/clipboard';
 import { CROP_ASPECTS, CropAspect } from './lib/cropAspect';
 import { ImageUploadZone } from './components/ImageUploadZone';
 import { ActionBar } from './components/ActionBar';
+import { ConfirmDialog } from './components/ConfirmDialog';
 import { Segmented } from './components/Segmented';
 import { EditMode, EditPanel } from './components/modes/EditMode';
 import { ConvertMode } from './components/modes/ConvertMode';
@@ -38,6 +40,16 @@ const MODES: { value: AppMode; label: string }[] = [
   { value: 'reduce', label: 'Reduce' },
   { value: 'split', label: 'Split' },
 ];
+
+interface Target { enabled: boolean; amount: number; unit: SizeUnit }
+
+const DEFAULT_TARGET: Target = { enabled: false, amount: 500, unit: 'KB' };
+
+function isTarget(saved: unknown): saved is Target {
+  if (typeof saved !== 'object' || saved === null) return false;
+  const { enabled, amount, unit } = saved as Partial<Target>;
+  return typeof enabled === 'boolean' && typeof amount === 'number' && amount > 0 && (unit === 'KB' || unit === 'MB');
+}
 
 const UNSUPPORTED_MESSAGE = 'Enhancr opens PNG, JPG, WebP, GIF, and AVIF images.';
 
@@ -65,9 +77,9 @@ function App() {
   const [splitDirection, setSplitDirection] = useState<SplitDirection>('grid');
   const [splitColumns, setSplitColumns] = useState(2);
   const [splitRows, setSplitRows] = useState(2);
-  const [limitBySize, setLimitBySize] = useState(false);
-  const [targetAmount, setTargetAmount] = useState(500);
-  const [targetUnit, setTargetUnit] = useState<SizeUnit>('KB');
+  const [target, setTarget] = usePersistentState('target-size', DEFAULT_TARGET, isTarget);
+  /** An image waiting for the person to agree to lose their edits. */
+  const [pendingFile, setPendingFile] = useState<File | null>(null);
 
   const fileInputRef = useRef<HTMLInputElement>(null);
   const unmountRef = useRef(new AbortController());
@@ -120,7 +132,9 @@ function App() {
     if (snap) applySnapshot(snap);
   }, [history, applySnapshot, captureSnapshot]);
 
+  const asking = pendingFile !== null;
   useEffect(() => {
+    if (asking) return;
     const onKey = (e: KeyboardEvent) => {
       if (!(e.ctrlKey || e.metaKey) || isTextEntry(e.target)) return;
       const key = e.key.toLowerCase(); // Shift makes it 'Z' on some platforms
@@ -129,7 +143,19 @@ function App() {
     };
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
-  }, [handleUndo, handleRedo]);
+  }, [asking, handleUndo, handleRedo]);
+
+  // Controls can be moved before an image is open, with nothing yet to lose.
+  const hasUnsaved = selectedImage !== null && history.hasUnsaved;
+  useEffect(() => {
+    if (!hasUnsaved) return;
+    const onLeave = (e: BeforeUnloadEvent) => {
+      e.preventDefault();
+      e.returnValue = ''; // Older browsers ask only if this is set
+    };
+    window.addEventListener('beforeunload', onLeave);
+    return () => window.removeEventListener('beforeunload', onLeave);
+  }, [hasUnsaved]);
 
   const withHistory = useCallback(<T extends unknown[]>(fn: (...args: T) => void) =>
     (...args: T) => { history.push(captureSnapshot()); fn(...args); },
@@ -200,15 +226,7 @@ function App() {
 
   // ── Image loading ──────────────────────────────────────────────────────────
 
-  const loadImageFromFile = useCallback((file: File) => {
-    if (!ACCEPTED_TYPES.includes(file.type)) {
-      toast.error(UNSUPPORTED_MESSAGE);
-      return;
-    }
-    if (file.size > MAX_UPLOAD_BYTES) {
-      toast.error(`This image is larger than ${MAX_UPLOAD_BYTES / (1024 * 1024)} MB. Choose a smaller one.`);
-      return;
-    }
+  const openImage = useCallback((file: File) => {
     setImageType(file.type);
     setFileSize(file.size);
     exportSettings.setFileName(file.name.replace(/\.[^/.]+$/, ''));
@@ -238,6 +256,19 @@ function App() {
     reader.onerror = () => toast.error('The file couldn’t be read. Try choosing it again.');
     reader.readAsDataURL(file);
   }, [cropTool, editResize, exportSettings, filters, history, reduceResize, transform]);
+
+  const loadImageFromFile = useCallback((file: File) => {
+    if (!ACCEPTED_TYPES.includes(file.type)) {
+      toast.error(UNSUPPORTED_MESSAGE);
+      return;
+    }
+    if (file.size > MAX_UPLOAD_BYTES) {
+      toast.error(`This image is larger than ${MAX_UPLOAD_BYTES / (1024 * 1024)} MB. Choose a smaller one.`);
+      return;
+    }
+    if (hasUnsaved) setPendingFile(file);
+    else openImage(file);
+  }, [hasUnsaved, openImage]);
 
   const handleImageUpload = useCallback((e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
@@ -294,7 +325,7 @@ function App() {
   }, [selectedImage, edits, background]);
 
   // In Reduce, people can set a file size and leave the quality to us. PNG has none to adjust.
-  const sizeLimit = mode === 'reduce' && limitBySize && showQuality ? targetBytes(targetAmount, targetUnit) : null;
+  const sizeLimit = mode === 'reduce' && target.enabled && showQuality ? targetBytes(target.amount, target.unit) : null;
   const encodeFile = useCallback(async (canvas: HTMLCanvasElement, mime: string, q: number | undefined, signal: AbortSignal): Promise<EncodedFile> => {
     if (sizeLimit === null) return { blob: await encodeImage(canvas, mime, q, signal) };
     return fitToSize((percent) => encodeImage(canvas, mime, percent / 100, signal), sizeLimit, signal);
@@ -326,15 +357,17 @@ function App() {
 
   const downloadImage = async () => {
     if (!selectedImage) return;
+    const finishSave = history.startSave();
     setIsProcessing(true);
     try {
       // The previewed file is the download, unless settings have just changed.
       const file = encoded.file
         ?? await encodeFile(await renderProcessedCanvas(), outputMime, quality, unmountRef.current.signal);
       if (file.fits === false) {
-        throw new Error(`This image can’t get under ${targetAmount} ${targetUnit} at any quality. Choose smaller dimensions under Resize.`);
+        throw new Error(`This image can’t get under ${target.amount} ${target.unit} at any quality. Choose smaller dimensions under Resize.`);
       }
       save(file.blob, `${exportSettings.fileName.trim() || 'enhanced-image'}.${extension}`);
+      finishSave();
     } catch (error) {
       toast.error(error instanceof Error ? error.message : 'The image couldn’t be processed. Try again.');
     } finally {
@@ -344,21 +377,24 @@ function App() {
 
   // The clipboard takes PNG only, which would undo a conversion or reduction, so this is for Edit.
   const canCopy = mode === 'edit' && canCopyImages();
+  const { startSave } = history;
   const copyResult = useCallback(async () => {
     if (!selectedImage) return;
+    const finishSave = startSave();
     setIsProcessing(true);
     try {
       await copyImage(renderProcessedCanvas().then((canvas) => encodeImage(canvas, 'image/png')));
+      finishSave();
       toast.success('Copied as PNG.');
     } catch {
       toast.error('The image couldn’t be copied. Try again, or download it instead.');
     } finally {
       setIsProcessing(false);
     }
-  }, [selectedImage, renderProcessedCanvas]);
+  }, [selectedImage, renderProcessedCanvas, startSave]);
 
   useEffect(() => {
-    if (!canCopy || isProcessing) return;
+    if (!canCopy || isProcessing || asking) return;
     const onKey = (e: KeyboardEvent) => {
       if (!(e.ctrlKey || e.metaKey) || e.shiftKey || e.altKey || e.key.toLowerCase() !== 'c') return;
       // Selected text is copied as usual.
@@ -368,10 +404,11 @@ function App() {
     };
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
-  }, [canCopy, isProcessing, selectedImage, copyResult]);
+  }, [canCopy, isProcessing, asking, selectedImage, copyResult]);
 
   const splitImage = async () => {
     if (!selectedImage) return;
+    const finishSave = startSave();
     setIsProcessing(true);
     try {
       const canvas = await renderProcessedCanvas();
@@ -394,6 +431,7 @@ function App() {
       }
       // One ZIP, since browsers block or ask about a page that starts many downloads.
       save(new Blob([zipFiles(pieces)], { type: 'application/zip' }), `${base}.zip`);
+      finishSave();
     } catch (error) {
       toast.error(error instanceof Error ? error.message : 'The image couldn’t be split. Try again.');
     } finally {
@@ -462,6 +500,16 @@ function App() {
           error: { duration: 6000, iconTheme: { primary: 'var(--warm-to)', secondary: 'var(--canvas)' } },
         }}
       />
+
+      {pendingFile && (
+        <ConfirmDialog
+          title="Replace this image?"
+          message="Your latest edits haven’t been downloaded or copied. Replacing the image discards them."
+          confirmLabel="Replace Image"
+          onConfirm={() => { setPendingFile(null); openImage(pendingFile); }}
+          onCancel={() => setPendingFile(null)}
+        />
+      )}
 
       <header className="border-b border-line">
         <div className="mx-auto flex h-14 max-w-[1600px] items-center gap-3 px-4 lg:gap-4 lg:px-6 coarse:h-16">
@@ -598,12 +646,10 @@ function App() {
               exportSettings={sharedExportSettings}
               withHistory={withHistory}
               target={{
-                enabled: limitBySize,
-                amount: targetAmount,
-                unit: targetUnit,
-                onToggle: setLimitBySize,
-                onAmountChange: setTargetAmount,
-                onUnitChange: setTargetUnit,
+                ...target,
+                onToggle: (enabled) => setTarget((t) => ({ ...t, enabled })),
+                onAmountChange: (amount) => setTarget((t) => ({ ...t, amount })),
+                onUnitChange: (unit) => setTarget((t) => ({ ...t, unit })),
                 file: encoded.file,
               }}
             />

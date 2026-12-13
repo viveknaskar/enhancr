@@ -11,6 +11,8 @@ interface HistoryState<T> {
  */
 export function useHistory<T>() {
   const state = useRef<HistoryState<T>>({ past: [], future: [] });
+  // The last edit included in a save; null before any.
+  const saved = useRef<T | null>(null);
   const [, rerender] = useState(0);
 
   const update = useCallback((next: HistoryState<T>) => {
@@ -37,14 +39,31 @@ export function useHistory<T>() {
     return future[0];
   }, [update]);
 
-  const clear = useCallback(() => update({ past: [], future: [] }), [update]);
+  const clear = useCallback(() => {
+    saved.current = null;
+    update({ past: [], future: [] });
+  }, [update]);
+
+  /** Call when a save begins, then call what it returns once saved. Edits made in between stay unsaved. */
+  const startSave = useCallback(() => {
+    const { past } = state.current;
+    const latest = past[past.length - 1] ?? null;
+    return () => {
+      saved.current = latest;
+      rerender((n) => n + 1);
+    };
+  }, []);
+
+  const { past, future } = state.current;
 
   return {
     push,
     undo,
     redo,
     clear,
-    canUndo: state.current.past.length > 0,
-    canRedo: state.current.future.length > 0,
+    startSave,
+    canUndo: past.length > 0,
+    canRedo: future.length > 0,
+    hasUnsaved: past.length > 0 && past[past.length - 1] !== saved.current,
   };
 }

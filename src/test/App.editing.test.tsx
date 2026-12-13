@@ -433,3 +433,93 @@ describe('App — intro', () => {
     expect(intro()).toBeNull();
   });
 });
+
+describe('App — remembers settings', () => {
+  const choose = (groupName: string, name: string) => fireEvent.click(within(group(groupName)).getByRole('button', { name }));
+
+  it('brings back the format and size limit on the next visit', () => {
+    const { unmount } = render(<App />);
+    choose('Mode', 'Reduce');
+    choose('Format', 'WebP');
+    choose('Limit By', 'File Size');
+    fireEvent.change(screen.getByLabelText('Keep Under'), { target: { value: '2' } });
+    fireEvent.change(screen.getByLabelText('Size Unit'), { target: { value: 'MB' } });
+    unmount();
+
+    render(<App />);
+    choose('Mode', 'Reduce');
+    expect(within(group('Format')).getByRole('button', { name: 'WebP' })).toHaveAttribute('aria-pressed', 'true');
+    expect(screen.getByLabelText('Keep Under')).toHaveValue(2);
+    expect(screen.getByLabelText('Size Unit')).toHaveValue('MB');
+  });
+});
+
+describe('App — unsaved edits', () => {
+  const closeTab = () => {
+    const event = new Event('beforeunload', { cancelable: true });
+    window.dispatchEvent(event);
+    return event.defaultPrevented;
+  };
+  const other = () => new File(['y'], 'other.png', { type: 'image/png' });
+  const paste = (file: File) => fireEvent.paste(document.body, { clipboardData: { files: [file] } });
+  const fileName = () => screen.getByRole('textbox', { name: 'File Name' });
+
+  it('warns before the tab closes only while there are edits to lose', async () => {
+    render(<App />);
+    await loadImage();
+    expect(closeTab()).toBe(false);
+    fireEvent.click(button('Flip Horizontal'));
+    expect(closeTab()).toBe(true);
+    fireEvent.click(button('Undo'));
+    expect(closeTab()).toBe(false);
+  });
+
+  it('replaces an unedited image without asking', async () => {
+    render(<App />);
+    await loadImage();
+    paste(other());
+    expect(screen.queryByRole('dialog')).toBeNull();
+    expect(fileName()).toHaveValue('other');
+  });
+
+  it('asks before replacing an edited image, and keeps it on Cancel', async () => {
+    render(<App />);
+    await loadImage();
+    fireEvent.click(button('Flip Horizontal'));
+    paste(other());
+    const dialog = screen.getByRole('dialog', { name: 'Replace this image?' });
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Cancel' }));
+    expect(screen.queryByRole('dialog')).toBeNull();
+    expect(fileName()).toHaveValue('photo');
+    expect(flipped()).toBe(true);
+  });
+
+  it('replaces the edited image once confirmed', async () => {
+    render(<App />);
+    await loadImage();
+    fireEvent.click(button('Flip Horizontal'));
+    paste(other());
+    fireEvent.click(within(screen.getByRole('dialog')).getByRole('button', { name: 'Replace Image' }));
+    expect(screen.queryByRole('dialog')).toBeNull();
+    expect(fileName()).toHaveValue('other');
+    expect(flipped()).toBe(false);
+  });
+
+  it('turns away an unsupported file without asking', async () => {
+    render(<App />);
+    await loadImage();
+    fireEvent.click(button('Flip Horizontal'));
+    paste(new File(['p'], 'a.pdf', { type: 'application/pdf' }));
+    expect(screen.queryByRole('dialog')).toBeNull();
+    expect(toast.error).toHaveBeenCalled();
+  });
+
+  it('leaves the edits alone while it asks', async () => {
+    render(<App />);
+    await loadImage();
+    fireEvent.click(button('Flip Horizontal'));
+    paste(other());
+    fireEvent.keyDown(document.body, { key: 'z', ctrlKey: true });
+    expect(flipped()).toBe(true);
+  });
+});

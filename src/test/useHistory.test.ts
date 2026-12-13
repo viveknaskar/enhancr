@@ -38,4 +38,33 @@ describe('useHistory', () => {
     act(() => result.current.clear());
     expect(result.current.canUndo).toBe(false);
   });
+
+  it('knows whether there are edits that have not been saved', () => {
+    const { result } = renderHook(() => useHistory<{ v: number }>());
+    expect(result.current.hasUnsaved).toBe(false);
+    act(() => result.current.push({ v: 0 }));
+    expect(result.current.hasUnsaved).toBe(true);
+    act(() => result.current.startSave()());
+    expect(result.current.hasUnsaved).toBe(false);
+    act(() => result.current.push({ v: 1 }));
+    expect(result.current.hasUnsaved).toBe(true);
+    act(() => { result.current.undo({ v: 2 }); });
+    expect(result.current.hasUnsaved).toBe(false);
+  });
+
+  it('keeps an edit made during a save as unsaved', () => {
+    const { result } = renderHook(() => useHistory<{ v: number }>());
+    act(() => result.current.push({ v: 0 }));
+    const finish = result.current.startSave();
+    act(() => result.current.push({ v: 1 }));
+    act(() => finish());
+    expect(result.current.hasUnsaved).toBe(true);
+  });
+
+  it('has nothing unsaved once every edit is undone', () => {
+    const { result } = renderHook(() => useHistory<{ v: number }>());
+    act(() => result.current.push({ v: 0 }));
+    act(() => { result.current.undo({ v: 1 }); });
+    expect(result.current.hasUnsaved).toBe(false);
+  });
 });
