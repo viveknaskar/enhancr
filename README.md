@@ -12,9 +12,10 @@ A browser-based image editor with four dedicated modes: Edit, Convert, Reduce, a
 
 ## Screenshots
 
-| Desktop | Mobile |
-|---|---|
-| ![Desktop](docs/screenshot-desktop.png) | ![Mobile](docs/screenshot-mobile.png) |
+| | Desktop | Mobile |
+|---|---|---|
+| **Editing a photo** | ![Editing a photo on desktop](docs/screenshot-desktop.png) | ![Editing a photo on mobile](docs/screenshot-mobile.png) |
+| **Reducing several at once** | ![Reducing several images on desktop](docs/screenshot-batch-desktop.png) | ![Reducing several images on mobile](docs/screenshot-batch-mobile.png) |
 
 ---
 
