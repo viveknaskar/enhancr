@@ -1,7 +1,8 @@
-import { useRef, useState, useLayoutEffect, useCallback } from 'react';
+import { useRef, useCallback } from 'react';
 import type { PointerEvent } from 'react';
 import { CropRect, CropHandle } from '../types';
-import { ImageBounds } from '../hooks/useCrop';
+import type { ImageBounds } from '../hooks/useCrop';
+import { useImageBounds } from '../hooks/useImageBounds';
 import { CROP_SHADOW_SPREAD, CROP_OVERLAY_OPACITY, CROP_GRID_OPACITY } from '../constants';
 
 interface CropOverlayProps {
@@ -34,32 +35,12 @@ const HANDLE_CURSOR: Record<string, string> = {
   sw: 'nesw-resize', s: 'ns-resize',  se: 'nwse-resize',
 };
 
-function getImageBounds(container: HTMLDivElement, natW: number, natH: number): ImageBounds {
-  const cW = container.clientWidth;
-  const cH = container.clientHeight;
-  if (natW === 0 || natH === 0) return { x: 0, y: 0, w: cW, h: cH };
-  const scale = Math.min(cW / natW, cH / natH);
-  const rW = natW * scale;
-  const rH = natH * scale;
-  return { x: (cW - rW) / 2, y: (cH - rH) / 2, w: rW, h: rH };
-}
-
 export function CropOverlay({
   crop, viewWidth, viewHeight,
   onHandlePointerDown, onPointerMove, onPointerUp, isDragging,
 }: CropOverlayProps) {
   const containerRef = useRef<HTMLDivElement>(null);
-  const [bounds, setBounds] = useState<ImageBounds>({ x: 0, y: 0, w: 0, h: 0 });
-
-  useLayoutEffect(() => {
-    const el = containerRef.current;
-    if (!el) return;
-    const update = () => setBounds(getImageBounds(el, viewWidth, viewHeight));
-    update();
-    const ro = new ResizeObserver(update);
-    ro.observe(el);
-    return () => ro.disconnect();
-  }, [viewWidth, viewHeight]);
+  const bounds = useImageBounds(containerRef, viewWidth, viewHeight);
 
   const handlePointerMove = useCallback((e: PointerEvent<HTMLDivElement>) => {
     onPointerMove(e, bounds);

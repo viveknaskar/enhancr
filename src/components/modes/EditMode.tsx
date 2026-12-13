@@ -1,6 +1,7 @@
-import { Crop, FlipHorizontal, FlipVertical, RotateCcw, RotateCw } from 'lucide-react';
+import { Crop, EyeOff, FlipHorizontal, FlipVertical, RotateCcw, RotateCw } from 'lucide-react';
 import { ExportFormat, FILTER_DEFAULTS, FilterState } from '../../types';
 import { ExportFields, ExportSettings } from '../ExportFields';
+import { HideControls, HideSettings } from '../HideControls';
 import { Panel } from '../Panel';
 import { ResizeControls, ResizeSettings } from '../ResizeControls';
 import { CROP_ASPECTS, CropAspect } from '../../lib/cropAspect';
@@ -35,6 +36,7 @@ interface Props {
     onApply: () => void;
     onCancel: () => void;
   };
+  hide: HideSettings;
   resize: ResizeSettings;
   filters: {
     values: FilterState;
@@ -55,7 +57,7 @@ const PANELS: { value: EditPanel; label: string }[] = [
 
 const FORMATS: ExportFormat[] = ['auto', 'jpg', 'png', 'webp', 'avif'];
 
-export function EditMode({ panel, onPanelChange, transform, crop, resize, filters, exportSettings, withHistory, onReset }: Props) {
+export function EditMode({ panel, onPanelChange, transform, crop, hide, resize, filters, exportSettings, withHistory, onReset }: Props) {
   // On narrow screens one panel shows at a time; wide screens show them all.
   const shown = (p: EditPanel) => (panel === p ? 'space-y-3' : 'hidden lg:block lg:space-y-3');
 
@@ -101,6 +103,8 @@ export function EditMode({ panel, onPanelChange, transform, crop, resize, filter
                 <button type="button" onClick={crop.onApply} className={primaryButton}>Apply</button>
               </div>
             </div>
+          ) : hide.active ? (
+            <HideControls hide={hide} />
           ) : (
             <div className="grid grid-cols-2 gap-2">
               <button type="button" onClick={withHistory(transform.onRotateLeft)} className={secondaryButton}>
@@ -115,24 +119,30 @@ export function EditMode({ panel, onPanelChange, transform, crop, resize, filter
               <button type="button" aria-pressed={transform.flipV} onClick={withHistory(transform.onToggleFlipV)} className={secondaryButton}>
                 <FlipVertical className="h-4 w-4" aria-hidden="true" />Flip Vertical
               </button>
-              <button type="button" onClick={crop.onEnter} className={`${secondaryButton} col-span-2`}>
+              <button type="button" onClick={crop.onEnter} className={secondaryButton}>
                 <Crop className="h-4 w-4" aria-hidden="true" />Crop…
+              </button>
+              <button type="button" onClick={hide.onEnter} disabled={!hide.canEnter} className={secondaryButton}>
+                <EyeOff className="h-4 w-4" aria-hidden="true" />Hide Area…
               </button>
             </div>
           )}
-          <div className="mt-4">
-            <SliderRow
-              label="Straighten"
-              value={transform.straighten}
-              displayValue={`${transform.straighten > 0 ? '+' : ''}${transform.straighten}°`}
-              min={-45}
-              max={45}
-              step={0.5}
-              defaultValue={0}
-              onChange={transform.onStraightenChange}
-              onEditStart={transform.onStraightenStart}
-            />
-          </div>
+          {/* Areas are placed on the photo before it is straightened. */}
+          {!hide.active && (
+            <div className="mt-4">
+              <SliderRow
+                label="Straighten"
+                value={transform.straighten}
+                displayValue={`${transform.straighten > 0 ? '+' : ''}${transform.straighten}°`}
+                min={-45}
+                max={45}
+                step={0.5}
+                defaultValue={0}
+                onChange={transform.onStraightenChange}
+                onEditStart={transform.onStraightenStart}
+              />
+            </div>
+          )}
         </Panel>
 
         <Panel title="Resize" accessory={<Switch label="Resize" checked={resize.enabled} onToggle={withHistory(resize.onToggle)} />}>

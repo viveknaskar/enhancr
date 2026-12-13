@@ -12,6 +12,7 @@ import { useTransform } from './hooks/useTransform';
 import { useResize } from './hooks/useResize';
 import { useExport } from './hooks/useExport';
 import { useCrop } from './hooks/useCrop';
+import { useHideAreas } from './hooks/useHideAreas';
 import { usePersistentState } from './hooks/usePersistentState';
 import { EncodedFile, useEncodedPreview } from './hooks/useEncodedPreview';
 import { useBatch } from './hooks/useBatch';
@@ -25,6 +26,7 @@ import { SizeUnit, fitReduced, targetBytes } from './lib/fitToSize';
 import { canCopyImages, copyImage, pastedFiles } from './lib/clipboard';
 import { CROP_ASPECTS, CropAspect } from './lib/cropAspect';
 import { ImageUploadZone } from './components/ImageUploadZone';
+import { HideOverlay } from './components/HideOverlay';
 import { ActionBar } from './components/ActionBar';
 import { BatchList } from './components/BatchList';
 import { ConfirmDialog } from './components/ConfirmDialog';
@@ -38,6 +40,7 @@ import { SplitDirection, SplitMode } from './components/modes/SplitMode';
 const NO_RESIZE: ResizeState = { enabled: false, width: 0, height: 0, unit: 'px', mode: 'fit', lockAspect: true };
 
 const NO_EDITS: ImageEdits = {
+  hidden: [],
   crop: DEFAULT_CROP, resize: NO_RESIZE, rotation: 0, flipH: false, flipV: false, straighten: 0, filters: FILTER_DEFAULTS,
 };
 
@@ -116,6 +119,7 @@ function App() {
   const resize = mode === 'reduce' ? reduceResize : editResize;
   const exportSettings = useExport(imageType, mode);
   const cropTool = useCrop();
+  const hideTool = useHideAreas();
   const history = useHistory<EditSnapshot>();
 
   // ── Output settings ────────────────────────────────────────────────────────
@@ -148,27 +152,36 @@ function App() {
     straighten: transform.straighten,
     // A crop selection only counts once it is applied.
     crop: cropTool.cropMode ? cropTool.getCropBeforeEdit() : cropTool.crop,
+    hidden: hideTool.active ? hideTool.before : hideTool.areas,
     resize: resizeSnapshot(editResize),
     reduceResize: resizeSnapshot(reduceResize),
-  }), [cropTool, editResize, filters.filters, reduceResize, transform.flipH, transform.flipV, transform.rotation, transform.straighten]);
+  }), [cropTool, hideTool.active, hideTool.areas, hideTool.before, editResize, filters.filters, reduceResize, transform.flipH, transform.flipV, transform.rotation, transform.straighten]);
 
   const applySnapshot = useCallback((snap: EditSnapshot) => {
     filters.restoreFilters(snap.filters);
     transform.restoreTransform(snap.rotation, snap.flipH, snap.flipV, snap.straighten);
     cropTool.restoreCrop(snap.crop);
+    hideTool.restore(snap.hidden);
     editResize.restoreResize(snap.resize);
     reduceResize.restoreResize(snap.reduceResize);
-  }, [cropTool, editResize, filters, reduceResize, transform]);
+  }, [cropTool, hideTool, editResize, filters, reduceResize, transform]);
+
+  // While areas are being hidden, these step through the boxes first.
+  const canUndo = hideTool.canUndo || history.canUndo;
+  const canRedo = hideTool.canRedo || (!hideTool.changed && history.canRedo);
 
   const handleUndo = useCallback(() => {
+    if (hideTool.canUndo) { hideTool.undo(); return; }
     const snap = history.undo(captureSnapshot());
     if (snap) applySnapshot(snap);
-  }, [history, applySnapshot, captureSnapshot]);
+  }, [hideTool, history, applySnapshot, captureSnapshot]);
 
   const handleRedo = useCallback(() => {
+    if (hideTool.canRedo) { hideTool.redo(); return; }
+    if (!canRedo) return;
     const snap = history.redo(captureSnapshot());
     if (snap) applySnapshot(snap);
-  }, [history, applySnapshot, captureSnapshot]);
+  }, [canRedo, hideTool, history, applySnapshot, captureSnapshot]);
 
   const asking = pendingFiles !== null;
   useEffect(() => {
@@ -184,7 +197,7 @@ function App() {
   }, [asking, batchOpen, handleUndo, handleRedo]);
 
   // Controls can be moved before an image is open, with nothing yet to lose.
-  const hasUnsaved = selectedImage !== null && history.hasUnsaved;
+  const hasUnsaved = selectedImage !== null && (history.hasUnsaved || hideTool.changed);
   useEffect(() => {
     if (!hasUnsaved && !batch.running) return;
     const onLeave = (e: BeforeUnloadEvent) => {
@@ -204,13 +217,20 @@ function App() {
     cropTool.applyCrop();
   }, [captureSnapshot, cropTool, history]);
 
+  const finishHiding = useCallback(() => {
+    if (!hideTool.active) return;
+    if (hideTool.changed) history.push(captureSnapshot());
+    hideTool.apply();
+  }, [captureSnapshot, hideTool, history]);
+
   const resetAll = useCallback(() => {
     history.push(captureSnapshot());
     filters.reset();
     transform.reset();
     editResize.reset();
     cropTool.resetCrop();
-  }, [filters, transform, editResize, cropTool, history, captureSnapshot]);
+    hideTool.reset();
+  }, [filters, transform, editResize, cropTool, hideTool, history, captureSnapshot]);
 
   // ── Derived values ─────────────────────────────────────────────────────────
 
@@ -236,6 +256,7 @@ function App() {
   const { enabled, width, height, unit, mode: resizeMode, lockAspect } = resize;
   const { rotation, flipH, flipV, straighten } = transform;
   const edits = useMemo((): ImageEdits => ({
+    hidden: hideTool.areas,
     crop: cropTool.crop,
     resize: { enabled, width, height, unit, mode: resizeMode, lockAspect },
     rotation,
@@ -243,15 +264,16 @@ function App() {
     flipV,
     straighten,
     filters: filters.filters,
-  }), [cropTool.crop, enabled, width, height, unit, resizeMode, lockAspect, rotation, flipH, flipV, straighten, filters.filters]);
+  }), [hideTool.areas, cropTool.crop, enabled, width, height, unit, resizeMode, lockAspect, rotation, flipH, flipV, straighten, filters.filters]);
 
-  // Compare shows the untouched image; the crop tool needs the whole image to select from.
+  // Compare shows the untouched image; the crop and hide tools need the whole image to select from.
   const previewEdits = useMemo((): ImageEdits => {
     // Outside Edit, Compare shows the edited image at full quality.
     if (showOriginal && mode === 'edit') return NO_EDITS;
     if (cropTool.cropMode) return { ...edits, crop: DEFAULT_CROP, resize: NO_RESIZE };
+    if (hideTool.active) return { ...edits, crop: DEFAULT_CROP, resize: NO_RESIZE, straighten: 0 };
     return edits;
-  }, [edits, showOriginal, mode, cropTool.cropMode]);
+  }, [edits, showOriginal, mode, cropTool.cropMode, hideTool.active]);
 
   const showBgColor = outputMime === 'image/jpeg';
   const formatLabel = (mime: string) => ({ 'image/jpeg': 'JPG', 'image/webp': 'WebP' }[mime] ?? mime.replace('image/', '').toUpperCase());
@@ -269,6 +291,7 @@ function App() {
     transform.reset();
     filters.reset();
     cropTool.resetCrop();
+    hideTool.reset();
     setCropAspect('free');
     history.clear();
 
@@ -302,7 +325,7 @@ function App() {
     reader.onload = () => { if (isCurrent()) show(reader.result as string); };
     reader.onerror = () => toast.error('The file couldn’t be read. Try choosing it again.');
     reader.readAsDataURL(file);
-  }, [cropTool, editResize, exportSettings, filters, history, reduceResize, transform]);
+  }, [cropTool, hideTool, editResize, exportSettings, filters, history, reduceResize, transform]);
 
   const { add: addToBatch, running: batchRunning } = batch;
   const batchCount = batch.rows.length;
@@ -323,10 +346,11 @@ function App() {
       transform.reset();
       filters.reset();
       cropTool.resetCrop();
+      hideTool.reset();
       history.clear();
     }
     addToBatch(files.slice(0, room));
-  }, [addToBatch, batchCount, cropTool, filters, history, openImage, transform]);
+  }, [addToBatch, batchCount, cropTool, hideTool, filters, history, openImage, transform]);
 
   const openFiles = useCallback((files: File[]) => {
     if (files.length === 0) return;
@@ -432,6 +456,7 @@ function App() {
 
   const downloadImage = async () => {
     if (!selectedImage) return;
+    finishHiding(); // So the boxes count as saved too
     const finishSave = history.startSave();
     setIsProcessing(true);
     try {
@@ -455,6 +480,7 @@ function App() {
   const { startSave } = history;
   const copyResult = useCallback(async () => {
     if (!selectedImage) return;
+    finishHiding();
     const finishSave = startSave();
     setIsProcessing(true);
     try {
@@ -466,7 +492,7 @@ function App() {
     } finally {
       setIsProcessing(false);
     }
-  }, [selectedImage, renderProcessedCanvas, startSave]);
+  }, [selectedImage, finishHiding, renderProcessedCanvas, startSave]);
 
   useEffect(() => {
     if (!canCopy || isProcessing || asking) return;
@@ -531,11 +557,12 @@ function App() {
 
   // ── Mode switching ─────────────────────────────────────────────────────────
 
-  // The crop tool lives in Edit, so leaving keeps the current selection.
+  // The crop and hide tools live in Edit, so leaving keeps the current selection.
   const handleModeChange = useCallback((next: AppMode) => {
     if (cropTool.cropMode && next !== 'edit') applyCropWithHistory();
+    if (next !== 'edit') finishHiding();
     setMode(next);
-  }, [applyCropWithHistory, cropTool.cropMode]);
+  }, [applyCropWithHistory, cropTool.cropMode, finishHiding]);
 
   // ── Shared props ───────────────────────────────────────────────────────────
 
@@ -619,8 +646,8 @@ function App() {
           <h1 className="sr-only">Enhancr</h1>
           <Segmented label="Mode" options={MODES} value={mode} onChange={handleModeChange} className="min-w-0 flex-1 lg:mx-auto lg:max-w-[22rem]" />
           <ActionBar
-            canUndo={!batchOpen && history.canUndo}
-            canRedo={!batchOpen && history.canRedo}
+            canUndo={!batchOpen && canUndo}
+            canRedo={!batchOpen && canRedo}
             canSave={batchOpen ? mode === 'convert' || mode === 'reduce' : !!selectedImage}
             isProcessing={isProcessing || batch.running}
             primaryLabel={primaryLabel}
@@ -673,6 +700,14 @@ function App() {
                 background={showEncoded || (showOriginal && mode === 'edit') ? undefined : background}
                 cropMode={cropTool.cropMode}
                 crop={cropToView(cropTool.crop, transform)}
+                hideOverlay={hideTool.active && resize.originalDimensions && (
+                  <HideOverlay
+                    tool={hideTool}
+                    orientation={transform}
+                    viewWidth={transform.rotation % 180 === 0 ? resize.originalDimensions.w : resize.originalDimensions.h}
+                    viewHeight={transform.rotation % 180 === 0 ? resize.originalDimensions.h : resize.originalDimensions.w}
+                  />
+                )}
                 originalDimensions={resize.originalDimensions}
                 outDims={outDims}
                 splitDirection={splitDirection}
@@ -737,6 +772,18 @@ function App() {
                 onEnter: cropTool.enterCropMode,
                 onApply: applyCropWithHistory,
                 onCancel: cropTool.cancelCrop,
+              }}
+              hide={{
+                active: hideTool.active,
+                canEnter: selectedImage !== null,
+                hasSelection: hideTool.selected !== null,
+                style: hideTool.style,
+                onEnter: hideTool.enter,
+                onStyleChange: hideTool.setStyle,
+                onAdd: () => hideTool.add(transform),
+                onRemove: () => hideTool.remove(hideTool.selected),
+                onApply: finishHiding,
+                onCancel: hideTool.cancel,
               }}
               resize={resizeSettings}
               filters={{

@@ -51,6 +51,14 @@ export interface CropRect {
 
 export const DEFAULT_CROP: CropRect = { x: 0, y: 0, w: 1, h: 1 };
 
+/** How an area is hidden. Only Cover leaves nothing of the original behind. */
+export type HideStyle = 'cover' | 'pixelate' | 'blur';
+
+/** An area to hide, stored like a crop: fractions of the original photo. */
+export interface HiddenArea extends CropRect {
+  style: HideStyle;
+}
+
 export interface ResizeState {
   enabled: boolean;
   width: number;
@@ -69,6 +77,7 @@ export interface EditSnapshot {
   /** Fine rotation in degrees, applied to the source before flips and quarter turns. */
   straighten: number;
   crop: CropRect;
+  hidden: HiddenArea[];
   resize: ResizeState;
   /** Reduce mode has its own resize settings. */
   reduceResize: ResizeState;

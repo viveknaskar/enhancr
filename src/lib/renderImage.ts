@@ -1,10 +1,13 @@
-import type { CropRect, FilterState, ResizeState } from '../types';
+import type { CropRect, FilterState, HiddenArea, ResizeState } from '../types';
 import { buildFilterString } from '../hooks/useFilters';
+import { paintHidden } from './hideAreas';
 import { straightenScale } from './straighten';
 
 interface Size { w: number; h: number; }
 
 export interface ImageEdits {
+  /** Painted over the source before every other edit. */
+  hidden: HiddenArea[];
   crop: CropRect;
   resize: ResizeState;
   rotation: number;
@@ -104,24 +107,43 @@ export function fillBackground(ctx: CanvasRenderingContext2D, color: string | un
 }
 
 /**
- * The source turned by `degrees` and enlarged to fill its frame, drawn at
- * `resolution` of its full size: the preview needs no more than it shows.
- * Unturned, the source itself. Null when the browser can't provide a canvas.
+ * The source with its hidden areas painted over, then turned by `straighten`
+ * degrees and enlarged to fill its frame. Drawn at `resolution` of its full
+ * size: the preview needs no more than it shows. With neither, the source
+ * itself. Null when the browser can't provide a canvas.
  */
-function straightenSource(img: HTMLImageElement, degrees: number, resolution: number) {
-  if (degrees === 0) return { source: img as CanvasImageSource, scale: 1 };
-  const frame = document.createElement('canvas');
-  frame.width = Math.max(1, Math.round(img.naturalWidth * resolution));
-  frame.height = Math.max(1, Math.round(img.naturalHeight * resolution));
-  const ctx = frame.getContext('2d');
-  if (!ctx) return null;
-  const zoom = straightenScale(degrees, img.naturalWidth, img.naturalHeight);
-  ctx.imageSmoothingQuality = 'high';
-  ctx.translate(frame.width / 2, frame.height / 2);
-  ctx.rotate((degrees * Math.PI) / 180);
-  ctx.scale(zoom, zoom);
-  ctx.drawImage(img, -frame.width / 2, -frame.height / 2, frame.width, frame.height);
-  return { source: frame as CanvasImageSource, scale: frame.width / img.naturalWidth };
+function prepareSource(img: HTMLImageElement, { hidden, straighten }: ImageEdits, resolution: number) {
+  if (straighten === 0 && hidden.length === 0) return { source: img as CanvasImageSource, scale: 1 };
+  const frame = () => {
+    const canvas = document.createElement('canvas');
+    canvas.width = Math.max(1, Math.round(img.naturalWidth * resolution));
+    canvas.height = Math.max(1, Math.round(img.naturalHeight * resolution));
+    const ctx = canvas.getContext('2d');
+    if (ctx) ctx.imageSmoothingQuality = 'high';
+    return ctx;
+  };
+
+  let source: CanvasImageSource = img;
+  if (hidden.length > 0) {
+    // Before anything else, so that no later edit can bring back what is hidden.
+    const ctx = frame();
+    if (!ctx) return null;
+    ctx.drawImage(img, 0, 0, ctx.canvas.width, ctx.canvas.height);
+    paintHidden(ctx, hidden);
+    source = ctx.canvas;
+  }
+  if (straighten !== 0) {
+    const ctx = frame();
+    if (!ctx) return null;
+    const { width, height } = ctx.canvas;
+    const zoom = straightenScale(straighten, img.naturalWidth, img.naturalHeight);
+    ctx.translate(width / 2, height / 2);
+    ctx.rotate((straighten * Math.PI) / 180);
+    ctx.scale(zoom, zoom);
+    ctx.drawImage(source, -width / 2, -height / 2, width, height);
+    source = ctx.canvas;
+  }
+  return { source, scale: (source as HTMLCanvasElement).width / img.naturalWidth };
 }
 
 /**
@@ -150,9 +172,9 @@ export function renderImage(
   const filters = { ...edits.filters, blur: edits.filters.blur * scale };
   const useCanvasFilter = canvasFiltersWork();
 
-  const straightened = straightenSource(img, edits.straighten, Math.min(1, Math.max(w / src.w, h / src.h)));
-  if (!straightened) return null;
-  const { source, scale: k } = straightened;
+  const prepared = prepareSource(img, edits, Math.min(1, Math.max(w / src.w, h / src.h)));
+  if (!prepared) return null;
+  const { source, scale: k } = prepared;
 
   ctx.save();
   ctx.translate(canvas.width / 2, canvas.height / 2);

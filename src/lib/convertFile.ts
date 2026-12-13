@@ -20,6 +20,7 @@ export function convertFile(file: File, { mime, quality, background, resize, lim
   return withImage(file, async (img) => {
     const canvas = document.createElement('canvas');
     const rendered = renderImage(canvas, img, {
+      hidden: [],
       crop: DEFAULT_CROP,
       resize: resizeFor({ w: img.naturalWidth, h: img.naturalHeight }, resize),
       rotation: 0,

@@ -29,6 +29,8 @@ interface Props {
   background?: string;
   cropMode: boolean;
   crop: CropRect;
+  /** Shown over the photo while areas are being hidden. */
+  hideOverlay: React.ReactNode;
   originalDimensions: Dims;
   outDims: Dims;
   splitDirection?: SplitDirection;
@@ -56,7 +58,7 @@ function Spinner() {
 
 export function ImageUploadZone({
   selectedImage, src, isDragging, isOpening, isProcessing, showOriginal, mode, setShowOriginal, compareLabel,
-  edits, background, cropMode, crop, originalDimensions, outDims,
+  edits, background, cropMode, crop, hideOverlay, originalDimensions, outDims,
   isDraggingCrop, splitDirection, splitColumns, splitRows,
   onHandlePointerDown, onPointerMove, onPointerUp,
   onDrop, onDragOver, onDragLeave, onReplaceClick, fileInputRef,
@@ -66,7 +68,7 @@ export function ImageUploadZone({
     (outDims.w !== originalDimensions.w || outDims.h !== originalDimensions.h);
 
   const surface = selectedImage
-    ? `bg-[#0a0b0c] ${cropMode ? 'ring-1 ring-inset ring-accent' : ''}`
+    ? `bg-[#0a0b0c] ${cropMode || hideOverlay ? 'ring-1 ring-inset ring-accent' : ''}`
     : `cursor-pointer border-2 border-dashed ${isDragging ? 'border-accent bg-raised' : 'border-line bg-panel hover:border-ink-3'}`;
 
   // Compare sits under the photo on narrow screens and over its corner on wide ones.
@@ -95,6 +97,7 @@ export function ImageUploadZone({
                   isDragging={isDraggingCrop}
                 />
               )}
+              {hideOverlay}
               {mode === 'split' && outDims && splitDirection !== undefined && (
                 <SplitOverlay
                   splitDirection={splitDirection}
@@ -143,7 +146,7 @@ export function ImageUploadZone({
               {' '}px
             </span>
           )}
-          {!isProcessing && !cropMode && mode !== 'split' && (
+          {!isProcessing && !cropMode && !hideOverlay && mode !== 'split' && (
             <button
               type="button"
               onPointerDown={() => setShowOriginal(true)}

@@ -9,6 +9,7 @@ globalThis.ResizeObserver = class {
   disconnect() {}
 };
 HTMLCanvasElement.prototype.getContext = () => null;
+Element.prototype.setPointerCapture = () => {};
 
 // Newer Node versions have their own localStorage, which hides jsdom's and needs
 // a file to work. Use a plain one, emptied so settings don't carry over between tests.

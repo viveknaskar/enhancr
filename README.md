@@ -51,6 +51,7 @@ A browser-based image editor with four dedicated modes: Edit, Convert, Reduce, a
 - **Noise reduction off the main thread** — runs in a Web Worker so the UI never freezes
 - **Smart export format** — PNG/WebP/GIF/AVIF inputs export as PNG (preserves transparency); JPEG inputs export as JPEG with adjustable quality
 - **Drag, paste, or browse** — drop images in the upload zone, paste with Ctrl/Cmd+V, or click to browse
+- **Hide an area** — cover, pixelate, or blur faces, number plates, and addresses. Boxes stay adjustable until you download, and are applied to the pixels before every other edit
 - **iPhone photos** — opens HEIC in every browser, using the browser's own support where there is one and otherwise a decoder that loads only when needed
 - **Several images at once** — open up to 50 and convert or reduce them all with the same settings, downloaded as one ZIP. If one can't be converted, the rest carry on and the list says why
 - **Copy the result** — in Edit, copy the finished image as PNG with the Copy button or Ctrl/Cmd+C

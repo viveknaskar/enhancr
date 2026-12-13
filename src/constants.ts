@@ -1,6 +1,9 @@
 /** Minimum crop dimension as a fraction of the image (prevents collapsing to zero). */
 export const CROP_MIN_SIZE = 0.02;
 
+/** Minimum size of a hidden area as a fraction of the photo. */
+export const HIDE_MIN_SIZE = 0.005;
+
 /** Resize percentage Reduce mode starts with. */
 export const REDUCE_DEFAULT_PERCENT = 70;
 
