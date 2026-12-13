@@ -24,7 +24,7 @@ A browser-based image editor with four dedicated modes: Edit, Convert, Reduce, a
 | Mode | What it does |
 |---|---|
 | **Edit** | Full editing suite — color adjustments, detail filters, crop, resize, rotate, and flip |
-| **Convert** | Convert an image to a different format (JPG, PNG, WebP), with an estimate of the new file size |
+| **Convert** | Convert an image to a different format (JPG, PNG, WebP, AVIF), with an estimate of the new file size |
 | **Reduce** | Shrink file size by tuning format, quality, and dimensions together, with a before-and-after size comparison and a preview of the compressed result. Or set a file size to stay under, and Enhancr finds the quality |
 | **Split** | Divide an image into equal pieces (columns, rows, or a grid), downloaded together as one ZIP file |
 
