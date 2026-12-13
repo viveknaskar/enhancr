@@ -15,6 +15,7 @@ A browser-based image editor with four dedicated modes: Edit, Convert, Reduce, a
 | | Desktop | Mobile |
 |---|---|---|
 | **Editing a photo** | ![Editing a photo on desktop](docs/screenshot-desktop.png) | ![Editing a photo on mobile](docs/screenshot-mobile.png) |
+| **Hiding a face and a number plate** | ![Hiding areas of a photo on desktop](docs/screenshot-hide-desktop.png) | ![Hiding areas of a photo on mobile](docs/screenshot-hide-mobile.png) |
 | **Reducing several at once** | ![Reducing several images on desktop](docs/screenshot-batch-desktop.png) | ![Reducing several images on mobile](docs/screenshot-batch-mobile.png) |
 
 ---
