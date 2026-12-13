@@ -421,3 +421,15 @@ describe('App — honest about files', () => {
     expect(screen.getByText(/location and camera details/i)).toBeInTheDocument();
   });
 });
+
+describe('App — intro', () => {
+  const intro = () => screen.queryByRole('heading', { name: 'Edit, convert, and shrink images in your browser' });
+
+  it('says what Enhancr does until an image is open', async () => {
+    render(<App />);
+    expect(intro()).toBeInTheDocument();
+    expect(screen.getAllByText(/never leave your device/i)).toHaveLength(1);
+    await loadImage();
+    expect(intro()).toBeNull();
+  });
+});

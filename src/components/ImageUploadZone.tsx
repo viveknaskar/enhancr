@@ -118,7 +118,7 @@ export function ImageUploadZone({
             <ImagePlus className="mb-4 h-10 w-10 text-ink-3" strokeWidth={1.5} aria-hidden="true" />
             <p className="mb-1 text-base font-semibold text-ink">Drop or paste an image</p>
             <p className="mb-5 max-w-xs text-sm text-ink-2">
-              PNG, JPG, WebP, GIF, or AVIF up to {MAX_UPLOAD_BYTES / (1024 * 1024)} MB. It never leaves your device.
+              PNG, JPG, WebP, GIF, or AVIF up to {MAX_UPLOAD_BYTES / (1024 * 1024)} MB.
             </p>
             {/* The click bubbles to the drop zone, which opens the picker. */}
             <button type="button" className={`${primaryButton} pointer-events-auto`}>Choose File</button>

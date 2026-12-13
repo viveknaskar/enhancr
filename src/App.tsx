@@ -485,37 +485,48 @@ function App() {
       </header>
 
       <main className="mx-auto w-full max-w-[1600px] px-4 pb-24 pt-3 lg:grid lg:min-h-0 lg:flex-1 lg:grid-cols-[minmax(0,1fr)_360px] lg:gap-6 lg:px-6 lg:pb-6 lg:pt-4">
-        {/* The photo stays in view while the controls scroll beneath it. */}
-        <section aria-label="Image" className="sticky top-0 z-10 -mx-4 mb-3 h-[42svh] bg-canvas px-4 pb-1 lg:static lg:m-0 lg:h-auto lg:min-h-0 lg:p-0">
-          <ImageUploadZone
-            selectedImage={selectedImage}
-            isDragging={isDragging}
-            isProcessing={isProcessing}
-            showOriginal={showOriginal}
-            mode={mode}
-            setShowOriginal={setShowOriginal}
-            compareLabel={mode === 'edit' ? 'Original' : 'Full Quality'}
-            src={showEncoded ? encoded.url : null}
-            edits={showEncoded ? NO_EDITS : previewEdits}
-            background={showEncoded || (showOriginal && mode === 'edit') ? undefined : background}
-            cropMode={cropTool.cropMode}
-            crop={cropToView(cropTool.crop, transform)}
-            originalDimensions={resize.originalDimensions}
-            outDims={outDims}
-            splitDirection={splitDirection}
-            splitColumns={splitColumns}
-            splitRows={splitRows}
-            isDraggingCrop={cropTool.isDragging}
-            onHandlePointerDown={cropTool.onHandlePointerDown}
-            onPointerMove={(e, bounds) => cropTool.onPointerMove(e, bounds, transform)}
-            onPointerUp={cropTool.onPointerUp}
-            onDrop={handleDrop}
-            onDragOver={handleDragOver}
-            onDragLeave={handleDragLeave}
-            onFileChange={handleImageUpload}
-            onReplaceClick={() => fileInputRef.current?.click()}
-            fileInputRef={fileInputRef}
-          />
+        {/* Once open, the photo stays in view while the controls scroll beneath it. */}
+        <section
+          aria-label="Image"
+          className={`-mx-4 mb-3 bg-canvas px-4 pb-1 lg:m-0 lg:flex lg:min-h-0 lg:flex-col lg:p-0 ${selectedImage ? 'sticky top-0 z-10 lg:static' : ''}`}
+        >
+          {!selectedImage && (
+            <div className="pb-4 pt-2 lg:pb-6 lg:pt-4">
+              <h2 className="text-balance text-2xl font-semibold tracking-tight text-ink lg:text-3xl">Edit, convert, and shrink images in your browser</h2>
+              <p className="mt-1.5 text-balance text-sm text-ink-2 lg:text-base">No account, no uploads. Your images never leave your device.</p>
+            </div>
+          )}
+          <div className="h-[42svh] lg:h-auto lg:min-h-0 lg:flex-1">
+            <ImageUploadZone
+              selectedImage={selectedImage}
+              isDragging={isDragging}
+              isProcessing={isProcessing}
+              showOriginal={showOriginal}
+              mode={mode}
+              setShowOriginal={setShowOriginal}
+              compareLabel={mode === 'edit' ? 'Original' : 'Full Quality'}
+              src={showEncoded ? encoded.url : null}
+              edits={showEncoded ? NO_EDITS : previewEdits}
+              background={showEncoded || (showOriginal && mode === 'edit') ? undefined : background}
+              cropMode={cropTool.cropMode}
+              crop={cropToView(cropTool.crop, transform)}
+              originalDimensions={resize.originalDimensions}
+              outDims={outDims}
+              splitDirection={splitDirection}
+              splitColumns={splitColumns}
+              splitRows={splitRows}
+              isDraggingCrop={cropTool.isDragging}
+              onHandlePointerDown={cropTool.onHandlePointerDown}
+              onPointerMove={(e, bounds) => cropTool.onPointerMove(e, bounds, transform)}
+              onPointerUp={cropTool.onPointerUp}
+              onDrop={handleDrop}
+              onDragOver={handleDragOver}
+              onDragLeave={handleDragLeave}
+              onFileChange={handleImageUpload}
+              onReplaceClick={() => fileInputRef.current?.click()}
+              fileInputRef={fileInputRef}
+            />
+          </div>
         </section>
 
         <aside aria-label="Settings" className="lg:min-h-0 lg:overflow-y-auto lg:pb-2 lg:pr-1">
