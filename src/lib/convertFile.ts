@@ -1,7 +1,7 @@
 import { DEFAULT_CROP, FILTER_DEFAULTS } from '../types';
 import { BatchResize, resizeFor } from './batch';
 import { encodeImage } from './encodeImage';
-import { fitToSize } from './fitToSize';
+import { fitReduced } from './fitToSize';
 import { withImage } from './loadImage';
 import { fillBackground, renderImage } from './renderImage';
 
@@ -34,7 +34,8 @@ export function convertFile(file: File, { mime, quality, background, resize, lim
 
     try {
       if (!limit) return await encodeImage(canvas, mime, quality, signal);
-      const { blob, fits } = await fitToSize((percent) => encodeImage(canvas, mime, percent / 100, signal), limit.bytes, signal);
+      const original = file.type === mime ? file.size : null;
+      const { blob, fits } = await fitReduced((percent) => encodeImage(canvas, mime, percent / 100, signal), limit.bytes, original, signal);
       if (!fits) throw new Error(`Can’t get under ${limit.label}. Choose a smaller size under Resize.`);
       return blob;
     } finally {

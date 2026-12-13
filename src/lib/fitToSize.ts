@@ -24,6 +24,9 @@ const FIRST_TRY = 60;
 /** Each try encodes the whole image, so stop once a file uses this much of the limit. */
 const CLOSE_ENOUGH = 0.9;
 
+/** Near the quality a photo was last saved at, its size barely changes, so a small saving can cost a lot of detail. */
+const CLOSE_TO_ORIGINAL = 0.99;
+
 /** Points of quality that typically make a file about 2.7 times bigger: a first guess, before two sizes are known. */
 const TYPICAL_STEP = 25;
 
@@ -38,8 +41,9 @@ export async function fitToSize(
   encode: (quality: number) => Promise<Blob>,
   limit: number,
   signal?: AbortSignal,
+  closeEnough = CLOSE_ENOUGH,
 ): Promise<Fitted> {
-  const aim = Math.log(limit * (1 + CLOSE_ENOUGH) / 2);
+  const aim = Math.log(limit * (1 + closeEnough) / 2);
   let under: Fitted | null = null;
   let over: Fitted | null = null;
   let quality = FIRST_TRY;
@@ -53,7 +57,7 @@ export async function fitToSize(
 
     const low = under ? under.quality + 1 : MIN_QUALITY;
     const high = over ? over.quality - 1 : MAX_QUALITY;
-    if (low > high || (result.fits && blob.size >= limit * CLOSE_ENOUGH)) return under ?? result;
+    if (low > high || (result.fits && blob.size >= limit * closeEnough)) return under ?? result;
 
     let guess = (low + high) / 2;
     if (tries <= MAX_GUESSES) {
@@ -65,4 +69,22 @@ export async function fitToSize(
     }
     quality = Math.min(high, Math.max(low, Math.round(guess)));
   }
+}
+
+/**
+ * Fit under `limit` without growing past `original`, the size of a source in the
+ * same format, or null. A well-compressed source would otherwise be saved at a
+ * higher quality than it has, which adds bytes and no detail.
+ */
+export async function fitReduced(
+  encode: (quality: number) => Promise<Blob>,
+  limit: number,
+  original: number | null,
+  signal?: AbortSignal,
+): Promise<Fitted> {
+  if (original !== null && original < limit) {
+    const result = await fitToSize(encode, original, signal, CLOSE_TO_ORIGINAL);
+    if (result.fits) return result;
+  }
+  return fitToSize(encode, limit, signal);
 }

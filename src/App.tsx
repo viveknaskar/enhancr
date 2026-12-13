@@ -21,7 +21,7 @@ import { isHeic, readableImage } from './lib/heic';
 import { unreadableMessage } from './lib/unreadable';
 import { zipBlobs } from './lib/zip';
 import { encodeImage } from './lib/encodeImage';
-import { SizeUnit, fitToSize, targetBytes } from './lib/fitToSize';
+import { SizeUnit, fitReduced, targetBytes } from './lib/fitToSize';
 import { canCopyImages, copyImage, pastedFiles } from './lib/clipboard';
 import { CROP_ASPECTS, CropAspect } from './lib/cropAspect';
 import { ImageUploadZone } from './components/ImageUploadZone';
@@ -402,8 +402,9 @@ function App() {
 
   const encodeFile = useCallback(async (canvas: HTMLCanvasElement, mime: string, q: number | undefined, signal: AbortSignal): Promise<EncodedFile> => {
     if (sizeLimit === null) return { blob: await encodeImage(canvas, mime, q, signal) };
-    return fitToSize((percent) => encodeImage(canvas, mime, percent / 100, signal), sizeLimit, signal);
-  }, [sizeLimit]);
+    const original = imageType === mime ? fileSize : null;
+    return fitReduced((percent) => encodeImage(canvas, mime, percent / 100, signal), sizeLimit, original, signal);
+  }, [sizeLimit, imageType, fileSize]);
 
   // Convert and Reduce encode the image in the background to show its size and quality.
   const encoded = useEncodedPreview({

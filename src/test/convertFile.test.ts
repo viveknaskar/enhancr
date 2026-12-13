@@ -36,6 +36,14 @@ describe('convertFile', () => {
     expect(blob.size).toBeLessThanOrEqual(500);
   });
 
+  it('never makes a file of the same format larger than it was', async () => {
+    const limit = { bytes: 900, label: '900 B' };
+    const original = (type: string) => new File([new Uint8Array(400)], 'photo', { type });
+    expect((await convertFile(original('image/jpeg'), { ...settings, limit }, signal)).size).toBeLessThanOrEqual(400);
+    // Another format's size says nothing about how big a good copy should be.
+    expect((await convertFile(original('image/heic'), { ...settings, limit }, signal)).size).toBeGreaterThan(400);
+  });
+
   it('refuses to go over a limit that cannot be met', async () => {
     await expect(convertFile(file(), { ...settings, limit: { bytes: 5, label: '5 B' } }, signal))
       .rejects.toThrow('Can’t get under 5 B. Choose a smaller size under Resize.');
