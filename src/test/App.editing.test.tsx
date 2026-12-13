@@ -5,7 +5,7 @@ import App from '../App';
 import toast from 'react-hot-toast';
 
 vi.mock('react-hot-toast', () => ({
-  default: { error: vi.fn() },
+  default: { error: vi.fn(), success: vi.fn() },
   Toaster: () => null,
 }));
 
@@ -37,7 +37,7 @@ describe('App — file picker', () => {
   it('opens from the empty drop zone', async () => {
     render(<App />);
     const open = vi.spyOn(fileInput(), 'click').mockImplementation(() => {});
-    fireEvent.click(screen.getByText('Drop an image here'));
+    fireEvent.click(screen.getByText('Drop or paste an image'));
     expect(open).toHaveBeenCalledTimes(1);
   });
 
@@ -207,9 +207,9 @@ describe('App — keyboard access', () => {
 describe('App — files', () => {
   it('says which formats it opens when an unsupported file is dropped', async () => {
     render(<App />);
-    const zone = screen.getByText('Drop an image here').closest('div')!;
+    const zone = screen.getByText('Drop or paste an image').closest('div')!;
     fireEvent.drop(zone, { dataTransfer: { files: [new File(['x'], 'notes.txt', { type: 'text/plain' })] } });
-    expect(toast.error).toHaveBeenCalledWith(expect.stringMatching(/PNG, JPG, WebP, GIF, AVIF, and TIFF/));
+    expect(toast.error).toHaveBeenCalledWith(expect.stringMatching(/PNG, JPG, WebP, GIF, and AVIF/));
   });
 
   it('can open the same file again after replacing it', async () => {
@@ -299,5 +299,125 @@ describe('App — new controls', () => {
     expect(slider('Straighten')).toHaveValue('5');
     fireEvent.click(button('Undo'));
     expect(slider('Straighten')).toHaveValue('0');
+  });
+});
+
+describe('App — target file size', () => {
+  const openReduce = async () => {
+    render(<App />);
+    await loadImage();
+    fireEvent.click(within(group('Mode')).getByRole('button', { name: 'Reduce' }));
+  };
+
+  it('swaps the Quality slider for a size to stay under', async () => {
+    await openReduce();
+    expect(slider('Quality')).toBeInTheDocument();
+    fireEvent.click(within(group('Limit By')).getByRole('button', { name: 'File Size' }));
+    expect(screen.queryByRole('slider', { name: 'Quality' })).toBeNull();
+    expect(screen.getByLabelText('Keep Under')).toHaveValue(500);
+    expect(screen.getByLabelText('Size Unit')).toHaveValue('KB');
+    expect(screen.getByText(/finding the best quality/i)).toBeInTheDocument();
+  });
+
+  it('goes back to the last size when the field is left empty', async () => {
+    await openReduce();
+    fireEvent.click(within(group('Limit By')).getByRole('button', { name: 'File Size' }));
+    const size = screen.getByLabelText('Keep Under');
+    fireEvent.change(size, { target: { value: '200' } });
+    fireEvent.change(size, { target: { value: '' } });
+    expect(size).toHaveValue(null);
+    fireEvent.blur(size);
+    expect(size).toHaveValue(200);
+  });
+
+  it('explains that PNG has no quality to lower', async () => {
+    await openReduce();
+    fireEvent.click(within(group('Format')).getByRole('button', { name: 'PNG' }));
+    expect(screen.queryByRole('group', { name: 'Limit By' })).toBeNull();
+    expect(screen.getByText(/PNG keeps every pixel/i)).toBeInTheDocument();
+  });
+
+  it('is offered only in Reduce', async () => {
+    await openReduce();
+    fireEvent.click(within(group('Mode')).getByRole('button', { name: 'Convert' }));
+    expect(screen.queryByRole('group', { name: 'Limit By' })).toBeNull();
+    expect(slider('Quality')).toBeInTheDocument();
+  });
+});
+
+describe('App — paste and copy', () => {
+  const paste = (target: Element | Window, files: File[]) => fireEvent.paste(target, { clipboardData: { files } });
+  const photo = () => new File(['x'], 'shot.png', { type: 'image/png' });
+
+  function stubClipboard() {
+    const write = vi.fn(async () => {});
+    vi.stubGlobal('ClipboardItem', class {});
+    Object.defineProperty(navigator, 'clipboard', { value: { write }, configurable: true });
+    return write;
+  }
+  afterEach(() => { vi.unstubAllGlobals(); Reflect.deleteProperty(navigator, 'clipboard'); });
+
+  it('opens a pasted image', async () => {
+    render(<App />);
+    paste(document.body, [photo()]);
+    await waitFor(() => expect(screen.getByText(/1200 × 800/)).toBeInTheDocument());
+    expect(screen.getByRole('textbox', { name: 'File Name' })).toHaveValue('shot');
+  });
+
+  it('leaves pasting in a text field alone', () => {
+    stubClipboard();
+    render(<App />);
+    paste(screen.getByRole('textbox', { name: 'File Name' }), [photo()]);
+    expect(screen.getByText('Drop or paste an image')).toBeInTheDocument();
+    expect(button('Copy Image')).toBeDisabled();
+  });
+
+  it('copies from the button and with Ctrl+C', async () => {
+    const write = stubClipboard();
+    render(<App />);
+    await loadImage();
+    fireEvent.click(button('Copy Image'));
+    await waitFor(() => expect(toast.success).toHaveBeenCalledWith('Copied as PNG.'));
+    fireEvent.keyDown(document.body, { key: 'c', ctrlKey: true });
+    await waitFor(() => expect(write).toHaveBeenCalledTimes(2));
+  });
+
+  it('leaves Ctrl+C to a text field', async () => {
+    const write = stubClipboard();
+    render(<App />);
+    await loadImage();
+    fireEvent.keyDown(screen.getByRole('textbox', { name: 'File Name' }), { key: 'c', ctrlKey: true });
+    expect(write).not.toHaveBeenCalled();
+  });
+
+  it('is offered only in Edit', async () => {
+    stubClipboard();
+    render(<App />);
+    await loadImage();
+    for (const mode of ['Convert', 'Reduce', 'Split']) {
+      fireEvent.click(within(group('Mode')).getByRole('button', { name: mode }));
+      expect(screen.queryByRole('button', { name: 'Copy Image' })).toBeNull();
+    }
+  });
+});
+
+describe('App — honest about files', () => {
+  it('names Safari when the browser cannot open a TIFF', async () => {
+    vi.spyOn(Image.prototype, 'src', 'set').mockImplementation(function (this: HTMLImageElement) {
+      setTimeout(() => this.onerror?.(new Event('error')), 0);
+    });
+    render(<App />);
+    await userEvent.upload(fileInput(), new File(['x'], 'scan.tiff', { type: 'image/tiff' }));
+    await waitFor(() => expect(toast.error).toHaveBeenCalledWith(expect.stringMatching(/can’t open TIFF.*Safari/)));
+  });
+
+  it('does not promise TIFF before a file is chosen', () => {
+    render(<App />);
+    expect(screen.queryByText(/TIFF/)).toBeNull();
+  });
+
+  it('says downloads leave out location and camera details', () => {
+    render(<App />);
+    expect(screen.getByText(/location and camera details/i)).toBeInTheDocument();
   });
 });

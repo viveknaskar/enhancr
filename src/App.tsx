@@ -12,9 +12,11 @@ import { useTransform } from './hooks/useTransform';
 import { useResize } from './hooks/useResize';
 import { useExport } from './hooks/useExport';
 import { useCrop } from './hooks/useCrop';
-import { useEncodedPreview } from './hooks/useEncodedPreview';
+import { EncodedFile, useEncodedPreview } from './hooks/useEncodedPreview';
 import { zipFiles } from './lib/zip';
 import { encodeImage } from './lib/encodeImage';
+import { SizeUnit, fitToSize, targetBytes } from './lib/fitToSize';
+import { canCopyImages, copyImage, pastedFile } from './lib/clipboard';
 import { CROP_ASPECTS, CropAspect } from './lib/cropAspect';
 import { ImageUploadZone } from './components/ImageUploadZone';
 import { ActionBar } from './components/ActionBar';
@@ -37,7 +39,7 @@ const MODES: { value: AppMode; label: string }[] = [
   { value: 'split', label: 'Split' },
 ];
 
-const UNSUPPORTED_MESSAGE = 'Enhancr opens PNG, JPG, WebP, GIF, AVIF, and TIFF images.';
+const UNSUPPORTED_MESSAGE = 'Enhancr opens PNG, JPG, WebP, GIF, and AVIF images.';
 
 /** Keys typed into these belong to the field, including its own undo. */
 function isTextEntry(target: EventTarget | null) {
@@ -63,6 +65,9 @@ function App() {
   const [splitDirection, setSplitDirection] = useState<SplitDirection>('grid');
   const [splitColumns, setSplitColumns] = useState(2);
   const [splitRows, setSplitRows] = useState(2);
+  const [limitBySize, setLimitBySize] = useState(false);
+  const [targetAmount, setTargetAmount] = useState(500);
+  const [targetUnit, setTargetUnit] = useState<SizeUnit>('KB');
 
   const fileInputRef = useRef<HTMLInputElement>(null);
   const unmountRef = useRef(new AbortController());
@@ -224,7 +229,9 @@ function App() {
       };
       img.onerror = () => {
         setSelectedImage(null);
-        toast.error('This image couldn’t be opened. It may be damaged, or in a format this browser can’t read.');
+        toast.error(file.type === 'image/tiff'
+          ? 'This browser can’t open TIFF images. Use Safari, or save the image as PNG or JPG first.'
+          : 'This image couldn’t be opened. It may be damaged, or in a format this browser can’t read.');
       };
       img.src = src;
     };
@@ -243,6 +250,18 @@ function App() {
     setIsDragging(false);
     const file = e.dataTransfer.files?.[0];
     if (file) loadImageFromFile(file);
+  }, [loadImageFromFile]);
+
+  useEffect(() => {
+    const onPaste = (e: ClipboardEvent) => {
+      if (isTextEntry(e.target)) return;
+      const file = pastedFile(e.clipboardData);
+      if (!file) return;
+      e.preventDefault();
+      loadImageFromFile(file);
+    };
+    window.addEventListener('paste', onPaste);
+    return () => window.removeEventListener('paste', onPaste);
   }, [loadImageFromFile]);
 
   const handleDragOver = useCallback((e: React.DragEvent) => { e.preventDefault(); setIsDragging(true); }, []);
@@ -274,6 +293,22 @@ function App() {
     return canvas;
   }, [selectedImage, edits, background]);
 
+  // In Reduce, people can set a file size and leave the quality to us. PNG has none to adjust.
+  const sizeLimit = mode === 'reduce' && limitBySize && showQuality ? targetBytes(targetAmount, targetUnit) : null;
+  const encodeFile = useCallback(async (canvas: HTMLCanvasElement, mime: string, q: number | undefined, signal: AbortSignal): Promise<EncodedFile> => {
+    if (sizeLimit === null) return { blob: await encodeImage(canvas, mime, q, signal) };
+    return fitToSize((percent) => encodeImage(canvas, mime, percent / 100, signal), sizeLimit, signal);
+  }, [sizeLimit]);
+
+  // Convert and Reduce encode the image in the background to show its size and quality.
+  const encoded = useEncodedPreview({
+    enabled: selectedImage !== null && (mode === 'convert' || mode === 'reduce'),
+    render: renderProcessedCanvas,
+    mime: outputMime,
+    quality,
+    encode: encodeFile,
+  });
+
   const toBlob = (canvas: HTMLCanvasElement) => encodeImage(canvas, outputMime, quality, unmountRef.current.signal);
 
   const save = (blob: Blob, name: string) => {
@@ -293,14 +328,47 @@ function App() {
     if (!selectedImage) return;
     setIsProcessing(true);
     try {
-      const canvas = await renderProcessedCanvas();
-      save(await toBlob(canvas), `${exportSettings.fileName.trim() || 'enhanced-image'}.${extension}`);
+      // The previewed file is the download, unless settings have just changed.
+      const file = encoded.file
+        ?? await encodeFile(await renderProcessedCanvas(), outputMime, quality, unmountRef.current.signal);
+      if (file.fits === false) {
+        throw new Error(`This image can’t get under ${targetAmount} ${targetUnit} at any quality. Choose smaller dimensions under Resize.`);
+      }
+      save(file.blob, `${exportSettings.fileName.trim() || 'enhanced-image'}.${extension}`);
     } catch (error) {
       toast.error(error instanceof Error ? error.message : 'The image couldn’t be processed. Try again.');
     } finally {
       setIsProcessing(false);
     }
   };
+
+  // The clipboard takes PNG only, which would undo a conversion or reduction, so this is for Edit.
+  const canCopy = mode === 'edit' && canCopyImages();
+  const copyResult = useCallback(async () => {
+    if (!selectedImage) return;
+    setIsProcessing(true);
+    try {
+      await copyImage(renderProcessedCanvas().then((canvas) => encodeImage(canvas, 'image/png')));
+      toast.success('Copied as PNG.');
+    } catch {
+      toast.error('The image couldn’t be copied. Try again, or download it instead.');
+    } finally {
+      setIsProcessing(false);
+    }
+  }, [selectedImage, renderProcessedCanvas]);
+
+  useEffect(() => {
+    if (!canCopy || isProcessing) return;
+    const onKey = (e: KeyboardEvent) => {
+      if (!(e.ctrlKey || e.metaKey) || e.shiftKey || e.altKey || e.key.toLowerCase() !== 'c') return;
+      // Selected text is copied as usual.
+      if (!selectedImage || isTextEntry(e.target) || window.getSelection()?.toString()) return;
+      e.preventDefault();
+      copyResult();
+    };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, [canCopy, isProcessing, selectedImage, copyResult]);
 
   const splitImage = async () => {
     if (!selectedImage) return;
@@ -333,14 +401,6 @@ function App() {
     }
   };
 
-  // Convert and Reduce encode the image in the background to show its size and quality.
-  const encoded = useEncodedPreview({
-    enabled: selectedImage !== null && (mode === 'convert' || mode === 'reduce'),
-    render: renderProcessedCanvas,
-    mime: outputMime,
-    quality,
-    encode: encodeImage,
-  });
   const showEncoded = encoded.url !== null && !showOriginal && (mode === 'convert' || mode === 'reduce');
 
   // ── Mode switching ─────────────────────────────────────────────────────────
@@ -419,6 +479,7 @@ function App() {
             onUndo={handleUndo}
             onRedo={handleRedo}
             onPrimary={mode === 'split' ? splitImage : downloadImage}
+            onCopy={canCopy ? copyResult : undefined}
           />
         </div>
       </header>
@@ -525,6 +586,15 @@ function App() {
               resize={resizeSettings}
               exportSettings={sharedExportSettings}
               withHistory={withHistory}
+              target={{
+                enabled: limitBySize,
+                amount: targetAmount,
+                unit: targetUnit,
+                onToggle: setLimitBySize,
+                onAmountChange: setTargetAmount,
+                onUnitChange: setTargetUnit,
+                file: encoded.file,
+              }}
             />
           )}
 

@@ -109,16 +109,16 @@ export function ImageUploadZone({
                   <circle className="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" strokeWidth="4" />
                   <path className="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8v8H4z" />
                 </svg>
-                <span className="text-sm text-ink">Preparing download…</span>
+                <span className="text-sm text-ink">Preparing image…</span>
               </div>
             )}
           </>
         ) : (
           <div className="pointer-events-none flex h-full flex-col items-center justify-center p-6 text-center">
             <ImagePlus className="mb-4 h-10 w-10 text-ink-3" strokeWidth={1.5} aria-hidden="true" />
-            <p className="mb-1 text-base font-semibold text-ink">Drop an image here</p>
+            <p className="mb-1 text-base font-semibold text-ink">Drop or paste an image</p>
             <p className="mb-5 max-w-xs text-sm text-ink-2">
-              PNG, JPG, WebP, GIF, AVIF, or TIFF up to {MAX_UPLOAD_BYTES / (1024 * 1024)} MB. It never leaves your device.
+              PNG, JPG, WebP, GIF, or AVIF up to {MAX_UPLOAD_BYTES / (1024 * 1024)} MB. It never leaves your device.
             </p>
             {/* The click bubbles to the drop zone, which opens the picker. */}
             <button type="button" className={`${primaryButton} pointer-events-auto`}>Choose File</button>
@@ -128,12 +128,13 @@ export function ImageUploadZone({
 
       {selectedImage && (
         <div className="flex h-9 shrink-0 items-center gap-3 pt-1 coarse:h-12">
-          <button type="button" onClick={onReplaceClick} className="-ml-2 h-8 rounded-md px-2 text-xs text-ink-2 hover:bg-raised hover:text-ink">
+          <button type="button" onClick={onReplaceClick} className="-ml-2 h-8 shrink-0 whitespace-nowrap rounded-md px-2 text-xs text-ink-2 hover:bg-raised hover:text-ink">
             Replace image
           </button>
           {outDims && (
-            <span className="ml-auto text-xs tabular-nums text-ink-2">
-              {originalDimensions?.w} × {originalDimensions?.h}
+            <span className="ml-auto whitespace-nowrap text-xs tabular-nums text-ink-2">
+              {/* Narrow screens have room for the new size only */}
+              <span className={sizeChanged ? 'hidden sm:inline' : undefined}>{originalDimensions?.w} × {originalDimensions?.h}</span>
               {sizeChanged && <span className="text-ink"> → {outDims.w} × {outDims.h}</span>}
               {' '}px
             </span>

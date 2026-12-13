@@ -1,7 +1,8 @@
 import { ExportFormat, FILTER_DEFAULTS } from '../types';
 import { Segmented } from './Segmented';
 import { SliderRow } from './SliderRow';
-import { field, fieldLabel } from './styles';
+import { TargetSize, TargetSizeSettings } from './TargetSize';
+import { field, fieldLabel, hint } from './styles';
 
 /** Export settings shared by every mode. */
 export interface ExportSettings {
@@ -27,9 +28,14 @@ interface Props {
   formats: ExportFormat[];
   settings: ExportSettings;
   fileNamePlaceholder: string;
+  /** Lets people set a file size instead of a quality. */
+  target?: TargetSizeSettings;
+  hasImage?: boolean;
 }
 
-export function ExportFields({ idPrefix, formats, settings, fileNamePlaceholder }: Props) {
+const LIMITS = [{ value: 'quality', label: 'Quality' }, { value: 'size', label: 'File Size' }] as const;
+
+export function ExportFields({ idPrefix, formats, settings, fileNamePlaceholder, target, hasImage = false }: Props) {
   return (
     <div className="space-y-4">
       <div>
@@ -54,14 +60,30 @@ export function ExportFields({ idPrefix, formats, settings, fileNamePlaceholder 
               type="color"
               value={settings.bgColor}
               onChange={(e) => settings.onBgColorChange(e.target.value)}
-              className="h-6 w-6 cursor-pointer rounded border-0 bg-transparent p-0"
+              className="h-6 w-6 coarse:w-11 cursor-pointer rounded border-0 bg-transparent p-0"
             />
             <span className="font-mono text-sm text-ink-2" aria-hidden="true">{settings.bgColor}</span>
           </div>
         </div>
       )}
 
-      {settings.showQuality && (
+      {target && (settings.showQuality ? (
+        <div>
+          <p className={fieldLabel}>Limit By</p>
+          <Segmented
+            label="Limit By"
+            options={[...LIMITS]}
+            value={target.enabled ? 'size' : 'quality'}
+            onChange={(limit) => target.onToggle(limit === 'size')}
+          />
+        </div>
+      ) : (
+        <p className={hint}>PNG keeps every pixel, so it has no quality to lower. To aim for a file size, choose JPG, WebP, or AVIF.</p>
+      ))}
+
+      {settings.showQuality && target?.enabled && <TargetSize target={target} hasImage={hasImage} />}
+
+      {settings.showQuality && !target?.enabled && (
         <SliderRow
           label="Quality"
           value={settings.quality}
@@ -88,6 +110,7 @@ export function ExportFields({ idPrefix, formats, settings, fileNamePlaceholder 
           />
           <span className="shrink-0 text-sm text-ink-2">.{settings.extension}</span>
         </div>
+        <p className={`${hint} mt-1.5`}>Location and camera details in the original are left out.</p>
       </div>
     </div>
   );

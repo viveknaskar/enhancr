@@ -33,7 +33,7 @@ beforeEach(() => {
 describe('App — initial render', () => {
   it('renders the upload area with helper text', () => {
     render(<App />);
-    expect(screen.getByText('Drop an image here')).toBeInTheDocument();
+    expect(screen.getByText('Drop or paste an image')).toBeInTheDocument();
     expect(screen.getByText(/PNG, JPG, WebP/i)).toBeInTheDocument();
   });
 
@@ -79,7 +79,7 @@ describe('App — file upload', () => {
 describe('App — drag and drop', () => {
   it('accepts a dropped image file', async () => {
     render(<App />);
-    const dropZone = screen.getByText('Drop an image here').closest('div')!;
+    const dropZone = screen.getByText('Drop or paste an image').closest('div')!;
     fireEvent.dragOver(dropZone, { dataTransfer: { files: [] } });
     const file = makeImageFile('drop.png', 'image/png');
     fireEvent.drop(dropZone, { dataTransfer: { files: [file] } });
@@ -88,7 +88,7 @@ describe('App — drag and drop', () => {
 
   it('ignores dropped non-image files', async () => {
     render(<App />);
-    const dropZone = screen.getByText('Drop an image here').closest('div')!;
+    const dropZone = screen.getByText('Drop or paste an image').closest('div')!;
     const textFile = new File(['hello'], 'notes.txt', { type: 'text/plain' });
     fireEvent.drop(dropZone, { dataTransfer: { files: [textFile] } });
     await new Promise((r) => setTimeout(r, 50));

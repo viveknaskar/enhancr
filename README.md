@@ -24,7 +24,7 @@ A browser-based image editor with four dedicated modes: Edit, Convert, Reduce, a
 |---|---|
 | **Edit** | Full editing suite — color adjustments, detail filters, crop, resize, rotate, and flip |
 | **Convert** | Convert an image to a different format (JPG, PNG, WebP), with an estimate of the new file size |
-| **Reduce** | Shrink file size by tuning format, quality, and dimensions together, with a before-and-after size comparison and a preview of the compressed result |
+| **Reduce** | Shrink file size by tuning format, quality, and dimensions together, with a before-and-after size comparison and a preview of the compressed result. Or set a file size to stay under, and Enhancr finds the quality |
 | **Split** | Divide an image into equal pieces (columns, rows, or a grid), downloaded together as one ZIP file |
 
 ---
@@ -48,8 +48,10 @@ A browser-based image editor with four dedicated modes: Edit, Convert, Reduce, a
 - **Undo / Redo** — step back and forward through your edit history (Ctrl/Cmd+Z, Ctrl/Cmd+Shift+Z)
 - **Preview matches the download** — the preview and the export share one renderer; in browsers whose canvas ignores CSS filters, the same filters are applied in pixel code, off the main thread for full-size exports
 - **Noise reduction off the main thread** — runs in a Web Worker so the UI never freezes
-- **Smart export format** — PNG/WebP/GIF/AVIF/TIFF inputs export as PNG (preserves transparency); JPEG inputs export as JPEG with adjustable quality
-- **Drag and drop** — drop an image anywhere in the upload zone, or click to browse
+- **Smart export format** — PNG/WebP/GIF/AVIF inputs export as PNG (preserves transparency); JPEG inputs export as JPEG with adjustable quality
+- **Drag, paste, or browse** — drop an image in the upload zone, paste one with Ctrl/Cmd+V, or click to browse
+- **Copy the result** — in Edit, copy the finished image as PNG with the Copy button or Ctrl/Cmd+C
+- **Private** — images never leave your device, and downloads leave out the original's location and camera details
 
 ## Getting Started
 
@@ -62,14 +64,14 @@ Open http://localhost:5173 in your browser.
 
 ## Usage
 
-1. **Upload** — drag and drop an image or click the upload zone (JPEG, PNG, WebP, GIF, AVIF, TIFF)
+1. **Upload** — drag and drop or paste an image, or click the upload zone (JPEG, PNG, WebP, GIF, AVIF; TIFF in Safari only)
 2. **Pick a mode** — choose Edit, Convert, Reduce, or Split in the header
 3. **Edit** — move the sliders to tune brightness, contrast, saturation, sharpness, noise reduction, and blur; use the ↺ button next to a changed slider to reset it
 4. **Crop** — click **Crop…** in the Transform panel, drag the handles to select a region (touch supported), optionally pick an **Aspect Ratio**, then click **Apply**
 5. **Transform** — rotate or flip the image using the buttons in the Transform panel
 6. **Resize** — enable resize, set target dimensions (px or %), and choose Fit, Stretch, or Fill
 7. **Convert** — switch to Convert mode, pick the target format, and download
-8. **Reduce** — switch to Reduce mode, adjust quality and dimensions to hit a smaller file size, then download; the preview shows the compressed result, and holding **Compare** shows full quality
+8. **Reduce** — switch to Reduce mode, adjust quality and dimensions to hit a smaller file size, or choose **File Size** and type a limit such as 500 KB, then download; the preview shows the compressed result, and holding **Compare** shows full quality
 9. **Split** — switch to Split mode, choose rows/columns, and download all pieces in one ZIP file
 10. **Export** — choose format, set JPEG quality and background color if needed, enter a filename, then click **Download** in the header (for example **Download JPG**)
 

@@ -27,7 +27,7 @@ describe('useEncodedPreview', () => {
     expect(render).not.toHaveBeenCalled();
     await settle();
     expect(c.toBlob).toHaveBeenCalledWith(expect.any(Function), 'image/jpeg', 0.6);
-    expect(result.current).toEqual({ size: 1234, url: 'blob:preview-1' });
+    expect(result.current).toMatchObject({ size: 1234, url: 'blob:preview-1' });
   });
 
   it('does nothing while turned off', async () => {
@@ -35,7 +35,7 @@ describe('useEncodedPreview', () => {
     const { result } = renderHook(() => useEncodedPreview({ enabled: false, render, mime: 'image/png' }));
     await settle();
     expect(render).not.toHaveBeenCalled();
-    expect(result.current).toEqual({ size: null, url: null });
+    expect(result.current).toMatchObject({ size: null, url: null });
   });
 
   it('keeps the last result until the new one is ready, then releases it', async () => {
@@ -45,9 +45,9 @@ describe('useEncodedPreview', () => {
     await settle();
     bytes = 40;
     rerender({ quality: 0.3 });
-    expect(result.current).toEqual({ size: 100, url: 'blob:preview-1' });
+    expect(result.current).toMatchObject({ size: 100, url: 'blob:preview-1' });
     await settle();
-    expect(result.current).toEqual({ size: 40, url: 'blob:preview-2' });
+    expect(result.current).toMatchObject({ size: 40, url: 'blob:preview-2' });
     expect(URL.revokeObjectURL).toHaveBeenCalledWith('blob:preview-1');
   });
 
@@ -68,7 +68,7 @@ describe('useEncodedPreview', () => {
     const { result, rerender, unmount } = renderHook(({ enabled }) => useEncodedPreview({ enabled, render, mime: 'image/png' }), { initialProps: { enabled: true } });
     await settle();
     rerender({ enabled: false });
-    expect(result.current).toEqual({ size: null, url: null });
+    expect(result.current).toMatchObject({ size: null, url: null });
     expect(URL.revokeObjectURL).toHaveBeenCalledWith('blob:preview-1');
     rerender({ enabled: true });
     await settle();
@@ -80,7 +80,7 @@ describe('useEncodedPreview', () => {
     const signals: AbortSignal[] = [];
     const encode = vi.fn(async (_c: HTMLCanvasElement, _m: string, _q: number | undefined, signal: AbortSignal) => {
       signals.push(signal);
-      return new Blob([new Uint8Array(7)], { type: 'image/avif' });
+      return { blob: new Blob([new Uint8Array(7)], { type: 'image/avif' }), quality: 50 };
     });
     const render = vi.fn(async () => canvas(1));
     const { result, rerender } = renderHook(({ quality }) => useEncodedPreview({ enabled: true, render, mime: 'image/avif', quality, encode }), { initialProps: { quality: 0.5 } });
@@ -89,5 +89,18 @@ describe('useEncodedPreview', () => {
     expect(result.current.size).toBe(7);
     rerender({ quality: 0.4 });
     expect(signals[0].aborted).toBe(true);
+  });
+
+  it('offers the file for download only while it matches the settings', async () => {
+    const render = vi.fn(async () => canvas(10));
+    const { result, rerender } = renderHook(({ quality }) => useEncodedPreview({ enabled: true, render, mime: 'image/jpeg', quality }), { initialProps: { quality: 0.9 } });
+    expect(result.current.file).toBeNull();
+    await settle();
+    expect(result.current.file?.blob.size).toBe(10);
+    rerender({ quality: 0.3 });
+    expect(result.current.file).toBeNull();
+    expect(result.current.size).toBe(10);
+    await settle();
+    expect(result.current.file).not.toBeNull();
   });
 });

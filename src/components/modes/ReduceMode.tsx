@@ -4,6 +4,7 @@ import { ExportFields, ExportSettings } from '../ExportFields';
 import { Panel } from '../Panel';
 import { ResizeControls, ResizeSettings } from '../ResizeControls';
 import { Switch } from '../Switch';
+import type { TargetSizeSettings } from '../TargetSize';
 import { hint } from '../styles';
 import { Summary } from './Summary';
 
@@ -21,6 +22,7 @@ interface Props {
   resize: ResizeSettings;
   exportSettings: ExportSettings;
   withHistory: WithHistory;
+  target: TargetSizeSettings;
 }
 
 const FORMATS: ExportFormat[] = ['jpg', 'png', 'webp', 'avif'];
@@ -36,19 +38,19 @@ function savings(original: number | null, estimate: number | null) {
 
 export function ReduceMode({
   hasImage, sourceFormatLabel, outputFormatLabel, originalDimensions, outDims,
-  fileSize, estimatedSize, resize, exportSettings, withHistory,
+  fileSize, estimatedSize, resize, exportSettings, withHistory, target,
 }: Props) {
   return (
     <div className="space-y-3">
       <Panel title="Reduce">
-        <p className={`${hint} mb-4`}>Make the file smaller by resizing, lowering quality, or changing format. The preview shows the reduced file; hold Compare to see full quality.</p>
+        <p className={`${hint} mb-4`}>Make the file smaller by resizing, lowering quality, or changing format, or set a file size to stay under. The preview shows the reduced file; hold Compare to see full quality.</p>
         {hasImage && (
           <Summary rows={[
             { label: 'Original', value: `${dims(originalDimensions)} ${sourceFormatLabel}`, detail: fileSize !== null ? formatBytes(fileSize) : undefined },
             { label: 'Reduced', value: `${dims(outDims)} ${outputFormatLabel}`, detail: savings(fileSize, estimatedSize) },
           ]} />
         )}
-        <ExportFields idPrefix="reduce" formats={FORMATS} settings={exportSettings} fileNamePlaceholder="reduced-image" />
+        <ExportFields idPrefix="reduce" formats={FORMATS} settings={exportSettings} fileNamePlaceholder="reduced-image" target={target} hasImage={hasImage} />
       </Panel>
       <Panel title="Resize" accessory={<Switch label="Resize" checked={resize.enabled} onToggle={withHistory(resize.onToggle)} />}>
         {resize.enabled
