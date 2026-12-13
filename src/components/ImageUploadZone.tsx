@@ -17,6 +17,8 @@ interface Props {
   /** An image to show instead, already edited: the encoded file in Convert and Reduce. */
   src: string | null;
   isDragging: boolean;
+  /** A photo is being decoded, which takes a moment. */
+  isOpening: boolean;
   isProcessing: boolean;
   showOriginal: boolean;
   mode: AppMode;
@@ -43,8 +45,17 @@ interface Props {
   fileInputRef: React.RefObject<HTMLInputElement>;
 }
 
+function Spinner() {
+  return (
+    <svg className="h-8 w-8 animate-spin text-ink" viewBox="0 0 24 24" fill="none" aria-hidden="true">
+      <circle className="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" strokeWidth="4" />
+      <path className="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8v8H4z" />
+    </svg>
+  );
+}
+
 export function ImageUploadZone({
-  selectedImage, src, isDragging, isProcessing, showOriginal, mode, setShowOriginal, compareLabel,
+  selectedImage, src, isDragging, isOpening, isProcessing, showOriginal, mode, setShowOriginal, compareLabel,
   edits, background, cropMode, crop, originalDimensions, outDims,
   isDraggingCrop, splitDirection, splitColumns, splitRows,
   onHandlePointerDown, onPointerMove, onPointerUp,
@@ -96,20 +107,22 @@ export function ImageUploadZone({
             </div>
             {isProcessing && (
               <div role="status" className="absolute inset-0 flex flex-col items-center justify-center gap-3 bg-black/50">
-                <svg className="h-8 w-8 animate-spin text-ink" viewBox="0 0 24 24" fill="none" aria-hidden="true">
-                  <circle className="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" strokeWidth="4" />
-                  <path className="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8v8H4z" />
-                </svg>
+                <Spinner />
                 <span className="text-sm text-ink">Preparing image…</span>
               </div>
             )}
           </>
+        ) : isOpening ? (
+          <div role="status" className="flex h-full flex-col items-center justify-center gap-3">
+            <Spinner />
+            <span className="text-sm text-ink">Opening photo…</span>
+          </div>
         ) : (
           <div className="pointer-events-none flex h-full flex-col items-center justify-center p-6 text-center">
             <ImagePlus className="mb-4 h-10 w-10 text-ink-3" strokeWidth={1.5} aria-hidden="true" />
             <p className="mb-1 text-base font-semibold text-ink">Drop or paste images</p>
             <p className="mb-5 max-w-xs text-sm text-ink-2">
-              PNG, JPG, WebP, GIF, or AVIF up to {MAX_UPLOAD_BYTES / (1024 * 1024)} MB each.
+              PNG, JPG, WebP, GIF, AVIF, or HEIC up to {MAX_UPLOAD_BYTES / (1024 * 1024)} MB each.
             </p>
             {/* The click bubbles to the drop zone, which opens the picker. */}
             <button type="button" className={`${primaryButton} pointer-events-auto`}>Choose Files</button>

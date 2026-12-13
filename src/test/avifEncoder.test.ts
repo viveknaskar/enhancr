@@ -1,5 +1,6 @@
 import { describe, it, expect, vi } from 'vitest';
-import { createAvifEncoder, WorkerLike } from '../lib/avifEncoder';
+import { createAvifEncoder } from '../lib/avifEncoder';
+import type { WorkerLike } from '../lib/workerQueue';
 
 /** A stand-in worker that answers when told to. */
 function fakeWorker() {

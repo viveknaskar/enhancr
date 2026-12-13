@@ -1,13 +1,9 @@
-/** Why an image of this type might not open, and what to do about it. */
-export function unreadableMessage(type: string): string {
-  return type === 'image/tiff'
-    ? 'This browser can’t open TIFF images. Use Safari, or save the image as PNG or JPG first.'
-    : 'This image couldn’t be opened. It may be damaged, or in a format this browser can’t read.';
-}
+import { readableImage } from './heic';
+import { unreadableMessage } from './unreadable';
 
 /** Open a file, pass the image to `work`, then let go of the file. */
 export async function withImage<T>(file: File, work: (img: HTMLImageElement) => T | Promise<T>): Promise<T> {
-  const url = URL.createObjectURL(file);
+  const url = URL.createObjectURL(await readableImage(file));
   try {
     const img = await new Promise<HTMLImageElement>((resolve, reject) => {
       const el = new Image();

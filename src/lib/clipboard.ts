@@ -1,7 +1,9 @@
+import { isHeic } from './heic';
+
 /** The files someone pasted: the images if there are any, else whatever was there, so it can be explained. Empty for text. */
 export function pastedFiles(data: DataTransfer | null): File[] {
   const files = Array.from(data?.files ?? []);
-  const images = files.filter((file) => file.type.startsWith('image/'));
+  const images = files.filter((file) => file.type.startsWith('image/') || isHeic(file));
   return images.length > 0 ? images : files;
 }
 

@@ -209,7 +209,7 @@ describe('App — files', () => {
     render(<App />);
     const zone = screen.getByText('Drop or paste images').closest('div')!;
     fireEvent.drop(zone, { dataTransfer: { files: [new File(['x'], 'notes.txt', { type: 'text/plain' })] } });
-    expect(toast.error).toHaveBeenCalledWith(expect.stringMatching(/PNG, JPG, WebP, GIF, and AVIF/));
+    expect(toast.error).toHaveBeenCalledWith(expect.stringMatching(/PNG, JPG, WebP, GIF, AVIF, and HEIC/));
   });
 
   it('can open the same file again after replacing it', async () => {

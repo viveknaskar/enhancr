@@ -14,6 +14,7 @@
   },
   "dependencies": {
     "@jsquash/avif": "2.1.1",
+    "libheif-js": "1.23.7",
     "lucide-react": "^0.344.0",
     "react": "^18.3.1",
     "react-dom": "^18.3.1",

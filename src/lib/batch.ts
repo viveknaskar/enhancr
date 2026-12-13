@@ -1,5 +1,6 @@
 import { ACCEPTED_TYPES, MAX_UPLOAD_BYTES } from '../constants';
 import type { ResizeState } from '../types';
+import { isHeic } from './heic';
 
 export interface BatchItem {
   id: string;
@@ -34,7 +35,7 @@ export function uniqueNames(names: string[], extension: string): string[] {
 
 /** Separate the files Enhancr can try from those of the wrong type or over the size limit. */
 export function sortFiles(files: File[]): { usable: File[]; skipped: File[] } {
-  const isUsable = (file: File) => ACCEPTED_TYPES.includes(file.type) && file.size <= MAX_UPLOAD_BYTES;
+  const isUsable = (file: File) => (ACCEPTED_TYPES.includes(file.type) || isHeic(file)) && file.size <= MAX_UPLOAD_BYTES;
   return { usable: files.filter(isUsable), skipped: files.filter((file) => !isUsable(file)) };
 }
 

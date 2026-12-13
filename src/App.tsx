@@ -2,7 +2,7 @@ import React, { useState, useCallback, useRef, useEffect, useMemo } from 'react'
 import toast, { Toaster } from 'react-hot-toast';
 
 import { AppMode, DEFAULT_CROP, EditSnapshot, FILTER_DEFAULTS, ResizeState, ResizeUnit } from './types';
-import { ACCEPTED_TYPES, MAX_BATCH, MAX_UPLOAD_BYTES, REDUCE_DEFAULT_PERCENT } from './constants';
+import { ACCEPTED_TYPES, PICKER_ACCEPT, MAX_BATCH, MAX_UPLOAD_BYTES, REDUCE_DEFAULT_PERCENT } from './constants';
 import { cropToView } from './lib/cropOrientation';
 import { processPixels } from './lib/pixelWorker';
 import { ImageEdits, fillBackground, renderImage } from './lib/renderImage';
@@ -17,7 +17,8 @@ import { EncodedFile, useEncodedPreview } from './hooks/useEncodedPreview';
 import { useBatch } from './hooks/useBatch';
 import { BatchResize, sortFiles, uniqueNames } from './lib/batch';
 import { convertFile } from './lib/convertFile';
-import { unreadableMessage } from './lib/loadImage';
+import { isHeic, readableImage } from './lib/heic';
+import { unreadableMessage } from './lib/unreadable';
 import { zipBlobs } from './lib/zip';
 import { encodeImage } from './lib/encodeImage';
 import { SizeUnit, fitToSize, targetBytes } from './lib/fitToSize';
@@ -57,7 +58,7 @@ function isTarget(saved: unknown): saved is Target {
   return typeof enabled === 'boolean' && typeof amount === 'number' && amount > 0 && (unit === 'KB' || unit === 'MB');
 }
 
-const UNSUPPORTED_MESSAGE = 'Enhancr opens PNG, JPG, WebP, GIF, and AVIF images.';
+const UNSUPPORTED_MESSAGE = 'Enhancr opens PNG, JPG, WebP, GIF, AVIF, and HEIC images.';
 
 /** Keys typed into these belong to the field, including its own undo. */
 function isTextEntry(target: EventTarget | null) {
@@ -88,6 +89,10 @@ function App() {
   /** Images waiting for the person to agree to lose their edits. */
   const [pendingFiles, setPendingFiles] = useState<File[] | null>(null);
 
+  const [isOpening, setIsOpening] = useState(false);
+  /** Counts images opened, so a slow one can tell it has been replaced. */
+  const openCount = useRef(0);
+
   const fileInputRef = useRef<HTMLInputElement>(null);
   const unmountRef = useRef(new AbortController());
 
@@ -96,6 +101,12 @@ function App() {
     unmountRef.current = controller;
     return () => controller.abort();
   }, []);
+
+  // A decoded photo is large, so let go of it once another takes its place.
+  useEffect(() => {
+    if (!selectedImage?.startsWith('blob:')) return;
+    return () => URL.revokeObjectURL(selectedImage);
+  }, [selectedImage]);
 
   const filters = useFilters();
   const transform = useTransform();
@@ -250,7 +261,9 @@ function App() {
   // ── Image loading ──────────────────────────────────────────────────────────
 
   const openImage = useCallback((file: File) => {
-    setImageType(file.type);
+    const turn = ++openCount.current;
+    const isCurrent = () => turn === openCount.current;
+    setImageType(file.type || 'image/heic'); // Only HEIC gets this far without a type
     setFileSize(file.size);
     exportSettings.setFileName(file.name.replace(/\.[^/.]+$/, ''));
     transform.reset();
@@ -259,21 +272,34 @@ function App() {
     setCropAspect('free');
     history.clear();
 
-    const reader = new FileReader();
-    reader.onloadend = () => {
-      const src = reader.result as string;
+    const show = (src: string) => {
       setSelectedImage(src);
       const img = new Image();
       img.onload = () => {
+        if (!isCurrent()) return;
         editResize.init(img.width, img.height);
         reduceResize.init(img.width, img.height);
       };
       img.onerror = () => {
+        if (!isCurrent()) return;
         setSelectedImage(null);
         toast.error(unreadableMessage(file.type));
       };
       img.src = src;
     };
+
+    if (isHeic(file)) {
+      setSelectedImage(null);
+      setIsOpening(true);
+      readableImage(file)
+        .then((blob) => { if (isCurrent()) show(URL.createObjectURL(blob)); })
+        .catch((error) => { if (isCurrent()) toast.error(error instanceof Error ? error.message : unreadableMessage(file.type)); })
+        .finally(() => { if (isCurrent()) setIsOpening(false); });
+      return;
+    }
+    setIsOpening(false);
+    const reader = new FileReader();
+    reader.onload = () => { if (isCurrent()) show(reader.result as string); };
     reader.onerror = () => toast.error('The file couldn’t be read. Try choosing it again.');
     reader.readAsDataURL(file);
   }, [cropTool, editResize, exportSettings, filters, history, reduceResize, transform]);
@@ -290,7 +316,9 @@ function App() {
     const room = MAX_BATCH - batchCount;
     if (files.length > room) toast.error(`Enhancr opens up to ${MAX_BATCH} images together. The rest were left out.`);
     if (batchCount === 0) {
-      // The list takes the place of the image being edited.
+      // The list takes the place of the image being edited, or still opening.
+      openCount.current += 1;
+      setIsOpening(false);
       setSelectedImage(null);
       transform.reset();
       filters.reset();
@@ -309,7 +337,7 @@ function App() {
     const { usable, skipped } = sortFiles(files);
     const maxMb = MAX_UPLOAD_BYTES / (1024 * 1024);
     if (files.length === 1 && skipped.length === 1) {
-      toast.error(ACCEPTED_TYPES.includes(files[0].type)
+      toast.error(ACCEPTED_TYPES.includes(files[0].type) || isHeic(files[0])
         ? `This image is larger than ${maxMb} MB. Choose a smaller one.`
         : UNSUPPORTED_MESSAGE);
     } else if (skipped.length > 0) {
@@ -580,7 +608,7 @@ function App() {
         />
       )}
 
-      <input ref={fileInputRef} type="file" multiple className="hidden" accept={ACCEPTED_TYPES.join(',')} onChange={handleImageUpload} />
+      <input ref={fileInputRef} type="file" multiple className="hidden" accept={PICKER_ACCEPT} onChange={handleImageUpload} />
 
       <header className="border-b border-line">
         <div className="mx-auto flex h-14 max-w-[1600px] items-center gap-3 px-4 lg:gap-4 lg:px-6 coarse:h-16">
@@ -609,7 +637,7 @@ function App() {
           aria-label="Image"
           className={`-mx-4 mb-3 bg-canvas px-4 pb-1 lg:m-0 lg:flex lg:min-h-0 lg:flex-col lg:p-0 ${selectedImage ? 'sticky top-0 z-10 lg:static' : ''}`}
         >
-          {!selectedImage && !batchOpen && (
+          {!selectedImage && !batchOpen && !isOpening && (
             <div className="pb-4 pt-2 lg:pb-6 lg:pt-4">
               <h2 className="text-balance text-2xl font-semibold tracking-tight text-ink lg:text-3xl">Edit, convert, and shrink images in your browser</h2>
               <p className="mt-1.5 text-balance text-sm text-ink-2 lg:text-base">No account, no uploads. Your images never leave your device.</p>
@@ -633,6 +661,7 @@ function App() {
               <ImageUploadZone
                 selectedImage={selectedImage}
                 isDragging={isDragging}
+                isOpening={isOpening}
                 isProcessing={isProcessing}
                 showOriginal={showOriginal}
                 mode={mode}

@@ -4,11 +4,7 @@
  * is needed and handles one image at a time.
  */
 
-export interface WorkerLike {
-  postMessage(message: unknown, transfer?: Transferable[]): void;
-  onmessage: ((event: MessageEvent) => void) | null;
-  onerror?: ((event: ErrorEvent) => void) | null;
-}
+import { createWorkerQueue, WorkerLike } from './workerQueue';
 
 interface Reply {
   id: number;
@@ -20,35 +16,15 @@ const failure = (detail: string) => new Error(`The AVIF couldn’t be saved (${d
 
 /** An encoder that runs `makeWorker`'s worker, one image at a time. */
 export function createAvifEncoder(makeWorker: () => WorkerLike) {
-  let worker: WorkerLike | null = null;
-  let queue: Promise<unknown> = Promise.resolve();
-  let nextId = 0;
-
-  const run = (pixels: ImageData, quality: number) => new Promise<Blob>((resolve, reject) => {
-    const current = worker ?? (worker = makeWorker());
-    const id = ++nextId;
-    current.onmessage = ({ data }: MessageEvent<Reply>) => {
-      if (data.id !== id) return;
-      if (data.buffer) resolve(new Blob([data.buffer], { type: 'image/avif' }));
-      else reject(failure(data.error ?? 'unknown error'));
-    };
-    // A worker that fails to load can't be reused; the next image starts a new one.
-    current.onerror = (event) => {
-      worker = null;
-      reject(failure(event.message || 'the encoder didn’t load'));
-    };
-    const buffer = pixels.data.buffer as ArrayBuffer;
-    current.postMessage({ id, width: pixels.width, height: pixels.height, pixels: buffer, quality: Math.round(quality * 100) }, [buffer]);
-  });
+  const send = createWorkerQueue<Reply>(makeWorker, (detail) => failure(detail || 'the encoder didn’t load'));
 
   /** Encode `pixels`. A `signal` aborted before its turn skips it. */
-  return (pixels: ImageData, quality = 0.9, signal?: AbortSignal): Promise<Blob> => {
-    const job = queue.then(() => {
-      if (signal?.aborted) throw new DOMException('No longer needed', 'AbortError');
-      return run(pixels, quality);
-    });
-    queue = job.catch(() => undefined);
-    return job;
+  return async (pixels: ImageData, quality = 0.9, signal?: AbortSignal): Promise<Blob> => {
+    const buffer = pixels.data.buffer as ArrayBuffer;
+    const message = { width: pixels.width, height: pixels.height, pixels: buffer, quality: Math.round(quality * 100) };
+    const reply = await send(() => ({ message, transfer: [buffer] }), signal);
+    if (!reply.buffer) throw failure(reply.error ?? 'unknown error');
+    return new Blob([reply.buffer], { type: 'image/avif' });
   };
 }
 

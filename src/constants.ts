@@ -5,7 +5,10 @@ export const CROP_MIN_SIZE = 0.02;
 export const REDUCE_DEFAULT_PERCENT = 70;
 
 /** Image types Enhancr tries to open. Only Safari can read TIFF, so the interface doesn't promise it. */
-export const ACCEPTED_TYPES = ['image/jpeg', 'image/png', 'image/webp', 'image/gif', 'image/avif', 'image/tiff'];
+export const ACCEPTED_TYPES = ['image/jpeg', 'image/png', 'image/webp', 'image/gif', 'image/avif', 'image/tiff', 'image/heic', 'image/heif'];
+
+/** For the file picker, which also needs the names of types a browser doesn't know. */
+export const PICKER_ACCEPT = [...ACCEPTED_TYPES, '.heic', '.heif'].join(',');
 
 /** Maximum upload file size in bytes. */
 export const MAX_UPLOAD_BYTES = 25 * 1024 * 1024;

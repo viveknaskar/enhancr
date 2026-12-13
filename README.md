@@ -50,6 +50,7 @@ A browser-based image editor with four dedicated modes: Edit, Convert, Reduce, a
 - **Noise reduction off the main thread** — runs in a Web Worker so the UI never freezes
 - **Smart export format** — PNG/WebP/GIF/AVIF inputs export as PNG (preserves transparency); JPEG inputs export as JPEG with adjustable quality
 - **Drag, paste, or browse** — drop images in the upload zone, paste with Ctrl/Cmd+V, or click to browse
+- **iPhone photos** — opens HEIC in every browser, using the browser's own support where there is one and otherwise a decoder that loads only when needed
 - **Several images at once** — open up to 50 and convert or reduce them all with the same settings, downloaded as one ZIP. If one can't be converted, the rest carry on and the list says why
 - **Copy the result** — in Edit, copy the finished image as PNG with the Copy button or Ctrl/Cmd+C
 - **Remembers your settings** — each mode's format and the Reduce size limit are kept in your browser for the next visit
@@ -67,7 +68,7 @@ Open http://localhost:5173 in your browser.
 
 ## Usage
 
-1. **Upload** — drag and drop or paste an image, or click the upload zone (JPEG, PNG, WebP, GIF, AVIF; TIFF in Safari only)
+1. **Upload** — drag and drop or paste an image, or click the upload zone (JPEG, PNG, WebP, GIF, AVIF, HEIC; TIFF in Safari only)
 2. **Pick a mode** — choose Edit, Convert, Reduce, or Split in the header
 3. **Edit** — move the sliders to tune brightness, contrast, saturation, sharpness, noise reduction, and blur; use the ↺ button next to a changed slider to reset it
 4. **Crop** — click **Crop…** in the Transform panel, drag the handles to select a region (touch supported), optionally pick an **Aspect Ratio**, then click **Apply**
@@ -97,3 +98,7 @@ Contributions are welcome! Please read [CONTRIBUTING.md](CONTRIBUTING.md) for gu
 ## License
 
 MIT © 2026 Vivek Naskar
+
+## Third-Party Software
+
+HEIC photos are decoded with [libheif](https://github.com/strukturag/libheif), through [libheif-js](https://github.com/catdad-experiments/libheif-js) 1.23.7. It is licensed under the GNU Lesser General Public License, version 3. Enhancr serves it unmodified, in separate files that can be replaced. See the [licence](public/licenses/libheif.txt).
