@@ -27,7 +27,8 @@ interface Props {
   idPrefix: string;
   formats: ExportFormat[];
   settings: ExportSettings;
-  fileNamePlaceholder: string;
+  /** Leave out to keep each file's own name, as a list of images does. */
+  fileNamePlaceholder?: string;
   /** Lets people set a file size instead of a quality. */
   target?: TargetSizeSettings;
   hasImage?: boolean;
@@ -97,20 +98,24 @@ export function ExportFields({ idPrefix, formats, settings, fileNamePlaceholder,
       )}
 
       <div>
-        <label htmlFor={`${idPrefix}-file-name`} className={fieldLabel}>File Name</label>
-        <div className="flex items-center rounded-lg border border-line bg-field pr-3 transition-colors focus-within:border-accent">
-          <input
-            id={`${idPrefix}-file-name`}
-            type="text"
-            value={settings.fileName}
-            onChange={(e) => settings.onFileNameChange(e.target.value)}
-            placeholder={fileNamePlaceholder}
-            spellCheck={false}
-            className={`${field} border-0 bg-transparent focus:border-0`}
-          />
-          <span className="shrink-0 text-sm text-ink-2">.{settings.extension}</span>
-        </div>
-        <p className={`${hint} mt-1.5`}>Location and camera details in the original are left out.</p>
+        {fileNamePlaceholder !== undefined && (
+          <>
+            <label htmlFor={`${idPrefix}-file-name`} className={fieldLabel}>File Name</label>
+            <div className="flex items-center rounded-lg border border-line bg-field pr-3 transition-colors focus-within:border-accent">
+              <input
+                id={`${idPrefix}-file-name`}
+                type="text"
+                value={settings.fileName}
+                onChange={(e) => settings.onFileNameChange(e.target.value)}
+                placeholder={fileNamePlaceholder}
+                spellCheck={false}
+                className={`${field} border-0 bg-transparent focus:border-0`}
+              />
+              <span className="shrink-0 text-sm text-ink-2">.{settings.extension}</span>
+            </div>
+          </>
+        )}
+        <p className={`${hint} ${fileNamePlaceholder === undefined ? '' : 'mt-1.5'}`}>Location and camera details in the original are left out.</p>
       </div>
     </div>
   );

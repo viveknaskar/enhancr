@@ -1,7 +1,8 @@
 import { describe, it, expect } from 'vitest';
-import { crc32, zipFiles } from '../lib/zip';
+import { crc32, zipBlobs } from '../lib/zip';
 
 const text = (s: string) => new TextEncoder().encode(s);
+const zipped = async (entries: { name: string; blob: Blob }[]) => new Uint8Array(await (await zipBlobs(entries)).arrayBuffer());
 
 /** Reads a ZIP the way an unzip tool does: from the end record to the central directory to each file. */
 function readZip(zip: Uint8Array) {
@@ -36,11 +37,11 @@ describe('crc32', () => {
   });
 });
 
-describe('zipFiles', () => {
-  it('stores each file with its name, contents, and checksum', () => {
-    const files = readZip(zipFiles([
-      { name: 'photo-r1-c1.png', data: text('first piece') },
-      { name: 'photo-r1-c2.png', data: text('second') },
+describe('zipBlobs', () => {
+  it('stores each file with its name, contents, and checksum', async () => {
+    const files = readZip(await zipped([
+      { name: 'photo-r1-c1.png', blob: new Blob(['first piece']) },
+      { name: 'photo-r1-c2.png', blob: new Blob(['second']) },
     ]));
     expect(files).toEqual([
       { name: 'photo-r1-c1.png', data: 'first piece', crc: crc32(text('first piece')), method: 0 },
@@ -48,7 +49,13 @@ describe('zipFiles', () => {
     ]);
   });
 
-  it('keeps names outside ASCII intact', () => {
-    expect(readZip(zipFiles([{ name: 'café-1.jpg', data: text('x') }]))[0].name).toBe('café-1.jpg');
+  it('keeps names outside ASCII intact', async () => {
+    expect(readZip(await zipped([{ name: 'café-1.jpg', blob: new Blob(['x']) }]))[0].name).toBe('café-1.jpg');
+  });
+
+  it('refuses a ZIP too big for the format, rather than saving a broken one', async () => {
+    const huge = new Blob(['x']);
+    Object.defineProperty(huge, 'size', { value: 2 ** 32 });
+    await expect(zipBlobs([{ name: 'a.png', blob: huge }])).rejects.toThrow(/too big.*fewer images/i);
   });
 });

@@ -21,7 +21,7 @@ export function crc32(data: Uint8Array): number {
 
 export interface ZipEntry {
   name: string;
-  data: Uint8Array;
+  blob: Blob;
 }
 
 /** Date and time in the MS-DOS format ZIP uses. */
@@ -33,54 +33,60 @@ function dosDateTime(date: Date) {
 
 const UTF8_NAMES = 1 << 11;
 
-export function zipFiles(entries: ZipEntry[], date = new Date()): Uint8Array {
+const MAX_BYTES = 2 ** 32 - 1;
+
+/**
+ * Build a ZIP around the files themselves. Only one is read into memory at a
+ * time, for its checksum, so a large batch doesn't need room for every copy.
+ */
+export async function zipBlobs(entries: ZipEntry[], date = new Date()): Promise<Blob> {
+  const total = entries.reduce((sum, e) => sum + e.blob.size + 1000, 0); // Room for headers and names
+  if (total > MAX_BYTES) throw new Error('The ZIP would be too big. Download fewer images at a time.');
+
   const { time, day } = dosDateTime(date);
-  const encoder = new TextEncoder();
-  const prepared = entries.map((entry) => ({ ...entry, nameBytes: encoder.encode(entry.name), crc: crc32(entry.data) }));
-
-  const localSize = prepared.reduce((sum, e) => sum + 30 + e.nameBytes.length + e.data.length, 0);
-  const centralSize = prepared.reduce((sum, e) => sum + 46 + e.nameBytes.length, 0);
-  const out = new Uint8Array(localSize + centralSize + 22);
-  const view = new DataView(out.buffer);
-
-  // The fields local and central headers share, from "version needed" to the name length.
-  const common = (at: number, e: (typeof prepared)[number]) => {
-    view.setUint16(at, 20, true);
-    view.setUint16(at + 2, UTF8_NAMES, true);
-    view.setUint16(at + 4, 0, true); // stored
-    view.setUint16(at + 6, time, true);
-    view.setUint16(at + 8, day, true);
-    view.setUint32(at + 10, e.crc, true);
-    view.setUint32(at + 14, e.data.length, true);
-    view.setUint32(at + 18, e.data.length, true);
-    view.setUint16(at + 22, e.nameBytes.length, true);
-  };
-
+  const parts: BlobPart[] = [];
+  const central: BlobPart[] = [];
   let at = 0;
-  const offsets: number[] = [];
-  for (const e of prepared) {
-    offsets.push(at);
-    view.setUint32(at, 0x04034b50, true);
-    common(at + 4, e);
-    out.set(e.nameBytes, at + 30);
-    out.set(e.data, at + 30 + e.nameBytes.length);
-    at += 30 + e.nameBytes.length + e.data.length;
+  let centralSize = 0;
+
+  for (const { name, blob } of entries) {
+    const nameBytes = new TextEncoder().encode(name);
+    const crc = crc32(new Uint8Array(await blob.arrayBuffer()));
+
+    // The fields local and central headers share, from "version needed" to the name length.
+    const common = (view: DataView, offset: number) => {
+      view.setUint16(offset, 20, true);
+      view.setUint16(offset + 2, UTF8_NAMES, true);
+      view.setUint16(offset + 4, 0, true); // stored
+      view.setUint16(offset + 6, time, true);
+      view.setUint16(offset + 8, day, true);
+      view.setUint32(offset + 10, crc, true);
+      view.setUint32(offset + 14, blob.size, true);
+      view.setUint32(offset + 18, blob.size, true);
+      view.setUint16(offset + 22, nameBytes.length, true);
+    };
+
+    const local = new DataView(new ArrayBuffer(30));
+    local.setUint32(0, 0x04034b50, true);
+    common(local, 4);
+    parts.push(local.buffer as ArrayBuffer, nameBytes, blob);
+
+    const entry = new DataView(new ArrayBuffer(46));
+    entry.setUint32(0, 0x02014b50, true);
+    entry.setUint16(4, 20, true); // made by
+    common(entry, 6);
+    entry.setUint32(42, at, true);
+    central.push(entry.buffer as ArrayBuffer, nameBytes);
+
+    at += 30 + nameBytes.length + blob.size;
+    centralSize += 46 + nameBytes.length;
   }
 
-  const centralStart = at;
-  prepared.forEach((e, i) => {
-    view.setUint32(at, 0x02014b50, true);
-    view.setUint16(at + 4, 20, true); // made by
-    common(at + 6, e);
-    view.setUint32(at + 42, offsets[i], true);
-    out.set(e.nameBytes, at + 46);
-    at += 46 + e.nameBytes.length;
-  });
-
-  view.setUint32(at, 0x06054b50, true);
-  view.setUint16(at + 8, prepared.length, true);
-  view.setUint16(at + 10, prepared.length, true);
-  view.setUint32(at + 12, at - centralStart, true);
-  view.setUint32(at + 16, centralStart, true);
-  return out;
+  const end = new DataView(new ArrayBuffer(22));
+  end.setUint32(0, 0x06054b50, true);
+  end.setUint16(8, entries.length, true);
+  end.setUint16(10, entries.length, true);
+  end.setUint32(12, centralSize, true);
+  end.setUint32(16, at, true);
+  return new Blob([...parts, ...central, end.buffer as ArrayBuffer], { type: 'application/zip' });
 }

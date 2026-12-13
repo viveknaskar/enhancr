@@ -49,7 +49,8 @@ A browser-based image editor with four dedicated modes: Edit, Convert, Reduce, a
 - **Preview matches the download** — the preview and the export share one renderer; in browsers whose canvas ignores CSS filters, the same filters are applied in pixel code, off the main thread for full-size exports
 - **Noise reduction off the main thread** — runs in a Web Worker so the UI never freezes
 - **Smart export format** — PNG/WebP/GIF/AVIF inputs export as PNG (preserves transparency); JPEG inputs export as JPEG with adjustable quality
-- **Drag, paste, or browse** — drop an image in the upload zone, paste one with Ctrl/Cmd+V, or click to browse
+- **Drag, paste, or browse** — drop images in the upload zone, paste with Ctrl/Cmd+V, or click to browse
+- **Several images at once** — open up to 50 and convert or reduce them all with the same settings, downloaded as one ZIP. If one can't be converted, the rest carry on and the list says why
 - **Copy the result** — in Edit, copy the finished image as PNG with the Copy button or Ctrl/Cmd+C
 - **Remembers your settings** — each mode's format and the Reduce size limit are kept in your browser for the next visit
 - **Protects unsaved edits** — Enhancr asks before an edited image is replaced, and the browser asks before the tab closes

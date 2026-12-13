@@ -10,6 +10,9 @@ export const ACCEPTED_TYPES = ['image/jpeg', 'image/png', 'image/webp', 'image/g
 /** Maximum upload file size in bytes. */
 export const MAX_UPLOAD_BYTES = 25 * 1024 * 1024;
 
+/** How many images can be open together, so phones don't run out of memory. */
+export const MAX_BATCH = 50;
+
 /** Crop overlay: spread distance for the darkening box-shadow outside the crop box. */
 export const CROP_SHADOW_SPREAD = '9999px';
 

@@ -2,7 +2,7 @@ import React, { useState, useCallback, useRef, useEffect, useMemo } from 'react'
 import toast, { Toaster } from 'react-hot-toast';
 
 import { AppMode, DEFAULT_CROP, EditSnapshot, FILTER_DEFAULTS, ResizeState, ResizeUnit } from './types';
-import { ACCEPTED_TYPES, MAX_UPLOAD_BYTES, REDUCE_DEFAULT_PERCENT } from './constants';
+import { ACCEPTED_TYPES, MAX_BATCH, MAX_UPLOAD_BYTES, REDUCE_DEFAULT_PERCENT } from './constants';
 import { cropToView } from './lib/cropOrientation';
 import { processPixels } from './lib/pixelWorker';
 import { ImageEdits, fillBackground, renderImage } from './lib/renderImage';
@@ -14,17 +14,23 @@ import { useExport } from './hooks/useExport';
 import { useCrop } from './hooks/useCrop';
 import { usePersistentState } from './hooks/usePersistentState';
 import { EncodedFile, useEncodedPreview } from './hooks/useEncodedPreview';
-import { zipFiles } from './lib/zip';
+import { useBatch } from './hooks/useBatch';
+import { BatchResize, sortFiles, uniqueNames } from './lib/batch';
+import { convertFile } from './lib/convertFile';
+import { unreadableMessage } from './lib/loadImage';
+import { zipBlobs } from './lib/zip';
 import { encodeImage } from './lib/encodeImage';
 import { SizeUnit, fitToSize, targetBytes } from './lib/fitToSize';
-import { canCopyImages, copyImage, pastedFile } from './lib/clipboard';
+import { canCopyImages, copyImage, pastedFiles } from './lib/clipboard';
 import { CROP_ASPECTS, CropAspect } from './lib/cropAspect';
 import { ImageUploadZone } from './components/ImageUploadZone';
 import { ActionBar } from './components/ActionBar';
+import { BatchList } from './components/BatchList';
 import { ConfirmDialog } from './components/ConfirmDialog';
 import { Segmented } from './components/Segmented';
 import { EditMode, EditPanel } from './components/modes/EditMode';
 import { ConvertMode } from './components/modes/ConvertMode';
+import { BatchMode } from './components/modes/BatchMode';
 import { ReduceMode } from './components/modes/ReduceMode';
 import { SplitDirection, SplitMode } from './components/modes/SplitMode';
 
@@ -78,8 +84,9 @@ function App() {
   const [splitColumns, setSplitColumns] = useState(2);
   const [splitRows, setSplitRows] = useState(2);
   const [target, setTarget] = usePersistentState('target-size', DEFAULT_TARGET, isTarget);
-  /** An image waiting for the person to agree to lose their edits. */
-  const [pendingFile, setPendingFile] = useState<File | null>(null);
+  const [batchResize, setBatchResize] = useState<BatchResize>({ enabled: true, by: 'percent', percent: REDUCE_DEFAULT_PERCENT, side: 2000 });
+  /** Images waiting for the person to agree to lose their edits. */
+  const [pendingFiles, setPendingFiles] = useState<File[] | null>(null);
 
   const fileInputRef = useRef<HTMLInputElement>(null);
   const unmountRef = useRef(new AbortController());
@@ -99,6 +106,26 @@ function App() {
   const exportSettings = useExport(imageType, mode);
   const cropTool = useCrop();
   const history = useHistory<EditSnapshot>();
+
+  // ── Output settings ────────────────────────────────────────────────────────
+
+  const outputMime = exportSettings.getMimeType();
+  const background = outputMime === 'image/jpeg' ? exportSettings.bgColor : undefined;
+  const quality = outputMime !== 'image/png' ? filters.filters.quality / 100 : undefined;
+  const showQuality = outputMime === 'image/jpeg' || outputMime === 'image/webp' || outputMime === 'image/avif';
+  // In Reduce, people can set a file size and leave the quality to us. PNG has none to adjust.
+  const sizeLimit = mode === 'reduce' && target.enabled && showQuality ? targetBytes(target.amount, target.unit) : null;
+
+  // Several images open together. Each is converted as it is, with these settings.
+  const batchSettings = {
+    mime: outputMime,
+    quality,
+    background,
+    resize: { ...batchResize, enabled: mode === 'reduce' && batchResize.enabled },
+    limit: sizeLimit === null ? null : { bytes: sizeLimit, label: `${target.amount} ${target.unit}` },
+  };
+  const batch = useBatch(JSON.stringify([mode, batchSettings]));
+  const batchOpen = batch.rows.length > 0;
 
   // ── Undo / Redo ────────────────────────────────────────────────────────────
 
@@ -132,9 +159,9 @@ function App() {
     if (snap) applySnapshot(snap);
   }, [history, applySnapshot, captureSnapshot]);
 
-  const asking = pendingFile !== null;
+  const asking = pendingFiles !== null;
   useEffect(() => {
-    if (asking) return;
+    if (asking || batchOpen) return;
     const onKey = (e: KeyboardEvent) => {
       if (!(e.ctrlKey || e.metaKey) || isTextEntry(e.target)) return;
       const key = e.key.toLowerCase(); // Shift makes it 'Z' on some platforms
@@ -143,19 +170,19 @@ function App() {
     };
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
-  }, [asking, handleUndo, handleRedo]);
+  }, [asking, batchOpen, handleUndo, handleRedo]);
 
   // Controls can be moved before an image is open, with nothing yet to lose.
   const hasUnsaved = selectedImage !== null && history.hasUnsaved;
   useEffect(() => {
-    if (!hasUnsaved) return;
+    if (!hasUnsaved && !batch.running) return;
     const onLeave = (e: BeforeUnloadEvent) => {
       e.preventDefault();
       e.returnValue = ''; // Older browsers ask only if this is set
     };
     window.addEventListener('beforeunload', onLeave);
     return () => window.removeEventListener('beforeunload', onLeave);
-  }, [hasUnsaved]);
+  }, [hasUnsaved, batch.running]);
 
   const withHistory = useCallback(<T extends unknown[]>(fn: (...args: T) => void) =>
     (...args: T) => { history.push(captureSnapshot()); fn(...args); },
@@ -194,9 +221,6 @@ function App() {
     return transform.rotation % 180 === 0 ? { w, h } : { w: h, h: w };
   }, [resize.originalDimensions, cropTool.crop, transform.rotation]);
 
-  const outputMime = exportSettings.getMimeType();
-  const background = outputMime === 'image/jpeg' ? exportSettings.bgColor : undefined;
-  const quality = outputMime !== 'image/png' ? filters.filters.quality / 100 : undefined;
 
   const { enabled, width, height, unit, mode: resizeMode, lockAspect } = resize;
   const { rotation, flipH, flipV, straighten } = transform;
@@ -219,7 +243,6 @@ function App() {
   }, [edits, showOriginal, mode, cropTool.cropMode]);
 
   const showBgColor = outputMime === 'image/jpeg';
-  const showQuality = outputMime === 'image/jpeg' || outputMime === 'image/webp' || outputMime === 'image/avif';
   const formatLabel = (mime: string) => ({ 'image/jpeg': 'JPG', 'image/webp': 'WebP' }[mime] ?? mime.replace('image/', '').toUpperCase());
   const sourceFormatLabel = formatLabel(imageType);
   const outputFormatLabel = formatLabel(outputMime);
@@ -247,9 +270,7 @@ function App() {
       };
       img.onerror = () => {
         setSelectedImage(null);
-        toast.error(file.type === 'image/tiff'
-          ? 'This browser can’t open TIFF images. Use Safari, or save the image as PNG or JPG first.'
-          : 'This image couldn’t be opened. It may be damaged, or in a format this browser can’t read.');
+        toast.error(unreadableMessage(file.type));
       };
       img.src = src;
     };
@@ -257,43 +278,70 @@ function App() {
     reader.readAsDataURL(file);
   }, [cropTool, editResize, exportSettings, filters, history, reduceResize, transform]);
 
-  const loadImageFromFile = useCallback((file: File) => {
-    if (!ACCEPTED_TYPES.includes(file.type)) {
-      toast.error(UNSUPPORTED_MESSAGE);
+  const { add: addToBatch, running: batchRunning } = batch;
+  const batchCount = batch.rows.length;
+
+  /** Open files already checked: one for editing, or several as a list. */
+  const openUsable = useCallback((files: File[]) => {
+    if (batchCount === 0 && files.length === 1) {
+      openImage(files[0]);
       return;
     }
-    if (file.size > MAX_UPLOAD_BYTES) {
-      toast.error(`This image is larger than ${MAX_UPLOAD_BYTES / (1024 * 1024)} MB. Choose a smaller one.`);
+    const room = MAX_BATCH - batchCount;
+    if (files.length > room) toast.error(`Enhancr opens up to ${MAX_BATCH} images together. The rest were left out.`);
+    if (batchCount === 0) {
+      // The list takes the place of the image being edited.
+      setSelectedImage(null);
+      transform.reset();
+      filters.reset();
+      cropTool.resetCrop();
+      history.clear();
+    }
+    addToBatch(files.slice(0, room));
+  }, [addToBatch, batchCount, cropTool, filters, history, openImage, transform]);
+
+  const openFiles = useCallback((files: File[]) => {
+    if (files.length === 0) return;
+    if (batchRunning) {
+      toast.error('Wait for these images to finish, or cancel, before adding more.');
       return;
     }
-    if (hasUnsaved) setPendingFile(file);
-    else openImage(file);
-  }, [hasUnsaved, openImage]);
+    const { usable, skipped } = sortFiles(files);
+    const maxMb = MAX_UPLOAD_BYTES / (1024 * 1024);
+    if (files.length === 1 && skipped.length === 1) {
+      toast.error(ACCEPTED_TYPES.includes(files[0].type)
+        ? `This image is larger than ${maxMb} MB. Choose a smaller one.`
+        : UNSUPPORTED_MESSAGE);
+    } else if (skipped.length > 0) {
+      toast.error(`${skipped.length === 1 ? '1 file was' : `${skipped.length} files were`} skipped. ${UNSUPPORTED_MESSAGE.slice(0, -1)} up to ${maxMb} MB each.`);
+    }
+    if (usable.length === 0) return;
+    if (hasUnsaved) setPendingFiles(usable);
+    else openUsable(usable);
+  }, [batchRunning, hasUnsaved, openUsable]);
 
   const handleImageUpload = useCallback((e: React.ChangeEvent<HTMLInputElement>) => {
-    const file = e.target.files?.[0];
-    if (file) loadImageFromFile(file);
+    openFiles(Array.from(e.target.files ?? []));
     e.target.value = ''; // So choosing the same file again still counts as a change
-  }, [loadImageFromFile]);
+  }, [openFiles]);
 
   const handleDrop = useCallback((e: React.DragEvent) => {
     e.preventDefault();
     setIsDragging(false);
-    const file = e.dataTransfer.files?.[0];
-    if (file) loadImageFromFile(file);
-  }, [loadImageFromFile]);
+    openFiles(Array.from(e.dataTransfer.files ?? []));
+  }, [openFiles]);
 
   useEffect(() => {
     const onPaste = (e: ClipboardEvent) => {
       if (isTextEntry(e.target)) return;
-      const file = pastedFile(e.clipboardData);
-      if (!file) return;
+      const files = pastedFiles(e.clipboardData);
+      if (files.length === 0) return;
       e.preventDefault();
-      loadImageFromFile(file);
+      openFiles(files);
     };
     window.addEventListener('paste', onPaste);
     return () => window.removeEventListener('paste', onPaste);
-  }, [loadImageFromFile]);
+  }, [openFiles]);
 
   const handleDragOver = useCallback((e: React.DragEvent) => { e.preventDefault(); setIsDragging(true); }, []);
   const handleDragLeave = useCallback(() => setIsDragging(false), []);
@@ -324,8 +372,6 @@ function App() {
     return canvas;
   }, [selectedImage, edits, background]);
 
-  // In Reduce, people can set a file size and leave the quality to us. PNG has none to adjust.
-  const sizeLimit = mode === 'reduce' && target.enabled && showQuality ? targetBytes(target.amount, target.unit) : null;
   const encodeFile = useCallback(async (canvas: HTMLCanvasElement, mime: string, q: number | undefined, signal: AbortSignal): Promise<EncodedFile> => {
     if (sizeLimit === null) return { blob: await encodeImage(canvas, mime, q, signal) };
     return fitToSize((percent) => encodeImage(canvas, mime, percent / 100, signal), sizeLimit, signal);
@@ -413,7 +459,7 @@ function App() {
     try {
       const canvas = await renderProcessedCanvas();
       const base = exportSettings.fileName.trim() || 'split-image';
-      const pieces: { name: string; data: Uint8Array }[] = [];
+      const pieces: { name: string; blob: Blob }[] = [];
       for (let row = 0; row < rows; row += 1) {
         for (let col = 0; col < cols; col += 1) {
           const sx = Math.round((col * canvas.width) / cols);
@@ -425,12 +471,11 @@ function App() {
           if (!ctx) throw new Error('The browser couldn’t prepare the pieces. Try a smaller image or reload the page.');
           ctx.drawImage(canvas, sx, sy, piece.width, piece.height, 0, 0, piece.width, piece.height);
           const suffix = rows > 1 && cols > 1 ? `r${row + 1}-c${col + 1}` : rows > 1 ? `part-${row + 1}` : `part-${col + 1}`;
-          const blob = await toBlob(piece);
-          pieces.push({ name: `${base}-${suffix}.${extension}`, data: new Uint8Array(await blob.arrayBuffer()) });
+          pieces.push({ name: `${base}-${suffix}.${extension}`, blob: await toBlob(piece) });
         }
       }
       // One ZIP, since browsers block or ask about a page that starts many downloads.
-      save(new Blob([zipFiles(pieces)], { type: 'application/zip' }), `${base}.zip`);
+      save(await zipBlobs(pieces), `${base}.zip`);
       finishSave();
     } catch (error) {
       toast.error(error instanceof Error ? error.message : 'The image couldn’t be split. Try again.');
@@ -440,6 +485,20 @@ function App() {
   };
 
   const showEncoded = encoded.url !== null && !showOriginal && (mode === 'convert' || mode === 'reduce');
+
+  const downloadBatch = () => batch.run(
+    (file, signal) => convertFile(file, batchSettings, signal),
+    async (results) => {
+      const failed = batchCount - results.length;
+      if (results.length === 0) return 'None of the images could be converted. The list says why.';
+      const names = uniqueNames(results.map((r) => r.name), extension);
+      const name = results.length === 1 ? names[0] : `${mode === 'reduce' ? 'reduced' : 'converted'}-images.zip`;
+      save(results.length === 1 ? results[0].blob : await zipBlobs(results.map(({ blob }, i) => ({ name: names[i], blob }))), name);
+      const where = results.length === 1 ? `as ${name}` : `in ${name}`;
+      if (failed > 0) return `${results.length} of ${batchCount} images saved ${where}. ${failed} couldn’t be converted; the list says why.`;
+      return `${results.length} ${results.length === 1 ? 'image' : 'images'} saved ${where}.`;
+    },
+  );
 
   // ── Mode switching ─────────────────────────────────────────────────────────
 
@@ -463,7 +522,7 @@ function App() {
     onBgColorChange: exportSettings.setBgColor,
     onFileNameChange: exportSettings.setFileName,
     onQualityChange: (v: number) => filters.setFilter('quality', v),
-    onQualityEditStart: () => history.push(captureSnapshot()),
+    onQualityEditStart: () => { if (!batchOpen) history.push(captureSnapshot()); },
   };
 
   const resizeSettings = {
@@ -485,7 +544,17 @@ function App() {
     enlarges: !!(outDims && cropBase && (outDims.w > cropBase.w || outDims.h > cropBase.h)),
   };
 
-  const primaryLabel = mode === 'split'
+  const targetSettings = {
+    ...target,
+    onToggle: (enabled: boolean) => setTarget((t) => ({ ...t, enabled })),
+    onAmountChange: (amount: number) => setTarget((t) => ({ ...t, amount })),
+    onUnitChange: (unit: SizeUnit) => setTarget((t) => ({ ...t, unit })),
+    file: encoded.file,
+  };
+
+  const primaryLabel = batchOpen
+    ? `Download ${batchCount} ${batchCount === 1 ? 'Image' : 'Images'}`
+    : mode === 'split'
     ? `Download ${cols * rows} Pieces`
     : `Download ${extension === 'webp' ? 'WebP' : extension.toUpperCase()}`;
 
@@ -501,15 +570,17 @@ function App() {
         }}
       />
 
-      {pendingFile && (
+      {pendingFiles && (
         <ConfirmDialog
           title="Replace this image?"
           message="Your latest edits haven’t been downloaded or copied. Replacing the image discards them."
           confirmLabel="Replace Image"
-          onConfirm={() => { setPendingFile(null); openImage(pendingFile); }}
-          onCancel={() => setPendingFile(null)}
+          onConfirm={() => { setPendingFiles(null); openUsable(pendingFiles); }}
+          onCancel={() => setPendingFiles(null)}
         />
       )}
+
+      <input ref={fileInputRef} type="file" multiple className="hidden" accept={ACCEPTED_TYPES.join(',')} onChange={handleImageUpload} />
 
       <header className="border-b border-line">
         <div className="mx-auto flex h-14 max-w-[1600px] items-center gap-3 px-4 lg:gap-4 lg:px-6 coarse:h-16">
@@ -519,15 +590,15 @@ function App() {
           <h1 className="sr-only">Enhancr</h1>
           <Segmented label="Mode" options={MODES} value={mode} onChange={handleModeChange} className="min-w-0 flex-1 lg:mx-auto lg:max-w-[22rem]" />
           <ActionBar
-            canUndo={history.canUndo}
-            canRedo={history.canRedo}
-            canSave={!!selectedImage}
-            isProcessing={isProcessing}
+            canUndo={!batchOpen && history.canUndo}
+            canRedo={!batchOpen && history.canRedo}
+            canSave={batchOpen ? mode === 'convert' || mode === 'reduce' : !!selectedImage}
+            isProcessing={isProcessing || batch.running}
             primaryLabel={primaryLabel}
             onUndo={handleUndo}
             onRedo={handleRedo}
-            onPrimary={mode === 'split' ? splitImage : downloadImage}
-            onCopy={canCopy ? copyResult : undefined}
+            onPrimary={batchOpen ? downloadBatch : mode === 'split' ? splitImage : downloadImage}
+            onCopy={canCopy && !batchOpen ? copyResult : undefined}
           />
         </div>
       </header>
@@ -538,47 +609,74 @@ function App() {
           aria-label="Image"
           className={`-mx-4 mb-3 bg-canvas px-4 pb-1 lg:m-0 lg:flex lg:min-h-0 lg:flex-col lg:p-0 ${selectedImage ? 'sticky top-0 z-10 lg:static' : ''}`}
         >
-          {!selectedImage && (
+          {!selectedImage && !batchOpen && (
             <div className="pb-4 pt-2 lg:pb-6 lg:pt-4">
               <h2 className="text-balance text-2xl font-semibold tracking-tight text-ink lg:text-3xl">Edit, convert, and shrink images in your browser</h2>
               <p className="mt-1.5 text-balance text-sm text-ink-2 lg:text-base">No account, no uploads. Your images never leave your device.</p>
             </div>
           )}
-          <div className="h-[42svh] lg:h-auto lg:min-h-0 lg:flex-1">
-            <ImageUploadZone
-              selectedImage={selectedImage}
-              isDragging={isDragging}
-              isProcessing={isProcessing}
-              showOriginal={showOriginal}
-              mode={mode}
-              setShowOriginal={setShowOriginal}
-              compareLabel={mode === 'edit' ? 'Original' : 'Full Quality'}
-              src={showEncoded ? encoded.url : null}
-              edits={showEncoded ? NO_EDITS : previewEdits}
-              background={showEncoded || (showOriginal && mode === 'edit') ? undefined : background}
-              cropMode={cropTool.cropMode}
-              crop={cropToView(cropTool.crop, transform)}
-              originalDimensions={resize.originalDimensions}
-              outDims={outDims}
-              splitDirection={splitDirection}
-              splitColumns={splitColumns}
-              splitRows={splitRows}
-              isDraggingCrop={cropTool.isDragging}
-              onHandlePointerDown={cropTool.onHandlePointerDown}
-              onPointerMove={(e, bounds) => cropTool.onPointerMove(e, bounds, transform)}
-              onPointerUp={cropTool.onPointerUp}
-              onDrop={handleDrop}
-              onDragOver={handleDragOver}
-              onDragLeave={handleDragLeave}
-              onFileChange={handleImageUpload}
-              onReplaceClick={() => fileInputRef.current?.click()}
-              fileInputRef={fileInputRef}
-            />
-          </div>
+          {batchOpen ? (
+            <div className="lg:min-h-0 lg:flex-1" onDrop={handleDrop} onDragOver={handleDragOver} onDragLeave={handleDragLeave}>
+              <BatchList
+                rows={batch.rows}
+                running={batch.running}
+                message={batch.message}
+                isDragging={isDragging}
+                onAdd={() => fileInputRef.current?.click()}
+                onClear={batch.clear}
+                onRemove={batch.remove}
+                onCancel={batch.cancel}
+              />
+            </div>
+          ) : (
+            <div className="h-[42svh] lg:h-auto lg:min-h-0 lg:flex-1">
+              <ImageUploadZone
+                selectedImage={selectedImage}
+                isDragging={isDragging}
+                isProcessing={isProcessing}
+                showOriginal={showOriginal}
+                mode={mode}
+                setShowOriginal={setShowOriginal}
+                compareLabel={mode === 'edit' ? 'Original' : 'Full Quality'}
+                src={showEncoded ? encoded.url : null}
+                edits={showEncoded ? NO_EDITS : previewEdits}
+                background={showEncoded || (showOriginal && mode === 'edit') ? undefined : background}
+                cropMode={cropTool.cropMode}
+                crop={cropToView(cropTool.crop, transform)}
+                originalDimensions={resize.originalDimensions}
+                outDims={outDims}
+                splitDirection={splitDirection}
+                splitColumns={splitColumns}
+                splitRows={splitRows}
+                isDraggingCrop={cropTool.isDragging}
+                onHandlePointerDown={cropTool.onHandlePointerDown}
+                onPointerMove={(e, bounds) => cropTool.onPointerMove(e, bounds, transform)}
+                onPointerUp={cropTool.onPointerUp}
+                onDrop={handleDrop}
+                onDragOver={handleDragOver}
+                onDragLeave={handleDragLeave}
+                  onReplaceClick={() => fileInputRef.current?.click()}
+                fileInputRef={fileInputRef}
+              />
+            </div>
+          )}
         </section>
 
         <aside aria-label="Settings" className="lg:min-h-0 lg:overflow-y-auto lg:pb-2 lg:pr-1">
-          {mode === 'edit' && (
+          {batchOpen && (
+            <BatchMode
+              mode={mode}
+              count={batchCount}
+              running={batch.running}
+              exportSettings={sharedExportSettings}
+              target={targetSettings}
+              resize={batchResize}
+              onResizeChange={setBatchResize}
+              onModeChange={handleModeChange}
+            />
+          )}
+
+          {!batchOpen && mode === 'edit' && (
             <EditMode
               panel={editPanel}
               onPanelChange={setEditPanel}
@@ -622,7 +720,7 @@ function App() {
             />
           )}
 
-          {mode === 'convert' && (
+          {!batchOpen && mode === 'convert' && (
             <ConvertMode
               hasImage={!!selectedImage}
               sourceFormatLabel={sourceFormatLabel}
@@ -633,7 +731,7 @@ function App() {
             />
           )}
 
-          {mode === 'reduce' && (
+          {!batchOpen && mode === 'reduce' && (
             <ReduceMode
               hasImage={!!selectedImage}
               sourceFormatLabel={sourceFormatLabel}
@@ -645,17 +743,11 @@ function App() {
               resize={resizeSettings}
               exportSettings={sharedExportSettings}
               withHistory={withHistory}
-              target={{
-                ...target,
-                onToggle: (enabled) => setTarget((t) => ({ ...t, enabled })),
-                onAmountChange: (amount) => setTarget((t) => ({ ...t, amount })),
-                onUnitChange: (unit) => setTarget((t) => ({ ...t, unit })),
-                file: encoded.file,
-              }}
+              target={targetSettings}
             />
           )}
 
-          {mode === 'split' && (
+          {!batchOpen && mode === 'split' && (
             <SplitMode
               splitDirection={splitDirection}
               setSplitDirection={setSplitDirection}

@@ -1,7 +1,8 @@
-/** The file someone pasted: an image if there is one, else the first file, else null for text. */
-export function pastedFile(data: DataTransfer | null): File | null {
+/** The files someone pasted: the images if there are any, else whatever was there, so it can be explained. Empty for text. */
+export function pastedFiles(data: DataTransfer | null): File[] {
   const files = Array.from(data?.files ?? []);
-  return files.find((file) => file.type.startsWith('image/')) ?? files[0] ?? null;
+  const images = files.filter((file) => file.type.startsWith('image/'));
+  return images.length > 0 ? images : files;
 }
 
 export function canCopyImages(): boolean {

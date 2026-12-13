@@ -1,6 +1,6 @@
-import { useEffect, useState } from 'react';
 import type { EncodedFile } from '../hooks/useEncodedPreview';
 import type { SizeUnit } from '../lib/fitToSize';
+import { NumberField } from './NumberField';
 import { field, fieldLabel, hint } from './styles';
 
 export interface TargetSizeSettings {
@@ -27,31 +27,10 @@ function status(file: EncodedFile | null): string {
 }
 
 export function TargetSize({ target, hasImage }: { target: TargetSizeSettings; hasImage: boolean }) {
-  // The field can be empty while someone types; the last real size stays in use.
-  const [text, setText] = useState(String(target.amount));
-  useEffect(() => { setText((now) => (now === '' || Number(now) === target.amount ? now : String(target.amount))); }, [target.amount]);
-
   return (
     <div>
       <div className="flex items-end gap-2">
-        <div className="flex-1">
-          <label htmlFor="target-size" className={fieldLabel}>Keep Under</label>
-          <input
-            id="target-size"
-            type="number"
-            inputMode="decimal"
-            min={1}
-            step="any"
-            value={text}
-            onChange={(e) => {
-              setText(e.target.value);
-              const amount = Number(e.target.value);
-              if (amount > 0) target.onAmountChange(amount);
-            }}
-            onBlur={() => setText(String(target.amount))}
-            className={field}
-          />
-        </div>
+        <NumberField id="target-size" label="Keep Under" value={target.amount} onChange={target.onAmountChange} decimal />
         <div className="w-20 shrink-0">
           <label htmlFor="target-unit" className={fieldLabel}>Size Unit</label>
           <select id="target-unit" value={target.unit} onChange={(e) => target.onUnitChange(e.target.value as SizeUnit)} className={`${field} px-2`}>

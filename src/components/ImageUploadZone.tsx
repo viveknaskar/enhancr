@@ -3,7 +3,7 @@ import { ImagePlus } from 'lucide-react';
 import type { AppMode, CropRect, CropHandle } from '../types';
 import type { ImageBounds } from '../hooks/useCrop';
 import type { ImageEdits } from '../lib/renderImage';
-import { ACCEPTED_TYPES, MAX_UPLOAD_BYTES } from '../constants';
+import { MAX_UPLOAD_BYTES } from '../constants';
 import { CropOverlay } from './CropOverlay';
 import { ImagePreview } from './ImagePreview';
 import { SplitOverlay } from './SplitOverlay';
@@ -39,7 +39,6 @@ interface Props {
   onDrop: (e: React.DragEvent) => void;
   onDragOver: (e: React.DragEvent) => void;
   onDragLeave: () => void;
-  onFileChange: (e: React.ChangeEvent<HTMLInputElement>) => void;
   onReplaceClick: () => void;
   fileInputRef: React.RefObject<HTMLInputElement>;
 }
@@ -49,7 +48,7 @@ export function ImageUploadZone({
   edits, background, cropMode, crop, originalDimensions, outDims,
   isDraggingCrop, splitDirection, splitColumns, splitRows,
   onHandlePointerDown, onPointerMove, onPointerUp,
-  onDrop, onDragOver, onDragLeave, onFileChange, onReplaceClick, fileInputRef,
+  onDrop, onDragOver, onDragLeave, onReplaceClick, fileInputRef,
 }: Props) {
   const isTurned = edits.rotation % 180 !== 0;
   const sizeChanged = originalDimensions && outDims &&
@@ -62,14 +61,6 @@ export function ImageUploadZone({
   // Compare sits under the photo on narrow screens and over its corner on wide ones.
   return (
     <div className="relative flex h-full flex-col">
-      <input
-        ref={fileInputRef}
-        type="file"
-        className="hidden"
-        accept={ACCEPTED_TYPES.join(',')}
-        onChange={onFileChange}
-      />
-
       <div
         onDrop={onDrop}
         onDragOver={onDragOver}
@@ -116,12 +107,12 @@ export function ImageUploadZone({
         ) : (
           <div className="pointer-events-none flex h-full flex-col items-center justify-center p-6 text-center">
             <ImagePlus className="mb-4 h-10 w-10 text-ink-3" strokeWidth={1.5} aria-hidden="true" />
-            <p className="mb-1 text-base font-semibold text-ink">Drop or paste an image</p>
+            <p className="mb-1 text-base font-semibold text-ink">Drop or paste images</p>
             <p className="mb-5 max-w-xs text-sm text-ink-2">
-              PNG, JPG, WebP, GIF, or AVIF up to {MAX_UPLOAD_BYTES / (1024 * 1024)} MB.
+              PNG, JPG, WebP, GIF, or AVIF up to {MAX_UPLOAD_BYTES / (1024 * 1024)} MB each.
             </p>
             {/* The click bubbles to the drop zone, which opens the picker. */}
-            <button type="button" className={`${primaryButton} pointer-events-auto`}>Choose File</button>
+            <button type="button" className={`${primaryButton} pointer-events-auto`}>Choose Files</button>
           </div>
         )}
       </div>

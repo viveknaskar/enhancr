@@ -37,7 +37,7 @@ describe('App — file picker', () => {
   it('opens from the empty drop zone', async () => {
     render(<App />);
     const open = vi.spyOn(fileInput(), 'click').mockImplementation(() => {});
-    fireEvent.click(screen.getByText('Drop or paste an image'));
+    fireEvent.click(screen.getByText('Drop or paste images'));
     expect(open).toHaveBeenCalledTimes(1);
   });
 
@@ -195,10 +195,10 @@ describe('App — crop', () => {
 });
 
 describe('App — keyboard access', () => {
-  it('opens the file picker from the Choose File button', async () => {
+  it('opens the file picker from the Choose Files button', async () => {
     render(<App />);
     const open = vi.spyOn(fileInput(), 'click').mockImplementation(() => {});
-    button('Choose File').focus();
+    button('Choose Files').focus();
     await userEvent.keyboard('{Enter}');
     expect(open).toHaveBeenCalledTimes(1);
   });
@@ -207,7 +207,7 @@ describe('App — keyboard access', () => {
 describe('App — files', () => {
   it('says which formats it opens when an unsupported file is dropped', async () => {
     render(<App />);
-    const zone = screen.getByText('Drop or paste an image').closest('div')!;
+    const zone = screen.getByText('Drop or paste images').closest('div')!;
     fireEvent.drop(zone, { dataTransfer: { files: [new File(['x'], 'notes.txt', { type: 'text/plain' })] } });
     expect(toast.error).toHaveBeenCalledWith(expect.stringMatching(/PNG, JPG, WebP, GIF, and AVIF/));
   });
@@ -368,7 +368,7 @@ describe('App — paste and copy', () => {
     stubClipboard();
     render(<App />);
     paste(screen.getByRole('textbox', { name: 'File Name' }), [photo()]);
-    expect(screen.getByText('Drop or paste an image')).toBeInTheDocument();
+    expect(screen.getByText('Drop or paste images')).toBeInTheDocument();
     expect(button('Copy Image')).toBeDisabled();
   });
 
