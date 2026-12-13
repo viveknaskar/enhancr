@@ -17,7 +17,7 @@ function makeImageFile(name = 'photo.jpg', type = 'image/jpeg', sizeBytes = 1024
 
 // Simulate a successful Image load after FileReader completes
 function mockImageLoad() {
-  Object.defineProperty(global.Image.prototype, 'src', {
+  Object.defineProperty(globalThis.Image.prototype, 'src', {
     set(src: string) {
       if (src && this.onload) setTimeout(() => this.onload(), 0);
     },
